@@ -8,6 +8,19 @@ Mod client **Fabric 1.21.1** conçu pour **PokeIsland** : suivi passif des prix 
 
 ---
 
+## 📸 Aperçu en jeu
+
+### HUDs en jeu (Minimap, Équipe, Argent, Timer Légendaire, Pokédex, Missions, Pass)
+![HUDs en jeu](docs/images/hud-ingame.png)
+
+### Éditeur de HUD & Personnalisation (`O` ou `/pokestonks`)
+![Éditeur de HUD PokéStonks](docs/images/hud-editor.png)
+
+### Tendance des prix GTS sur 30 jours
+![Graphique GTS 30 jours](docs/images/gts-chart.png)
+
+---
+
 ## ✨ Fonctionnalités principales
 
 ### 💰 GTS & Économie
