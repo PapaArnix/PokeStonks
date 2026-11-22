@@ -34,6 +34,10 @@ import com.pokeisland.gts.hud.PokeStonksQuestTracker.PassQuest;
 import com.pokeisland.gts.hud.PokeStonksRadarAlertTracker;
 import com.pokeisland.gts.hud.PokeStonksRadarAlertTracker.ActiveRadarAlert;
 import com.pokeisland.gts.hud.PokeStonksRadarAlertTracker.AlertType;
+import com.pokeisland.gts.hud.PokeStonksRaidAlertTracker;
+import com.pokeisland.gts.hud.PokeStonksRaidAlertTracker.ActiveRaidAlert;
+import com.pokeisland.gts.map.MapRaidCrystalTracker;
+import com.pokeisland.gts.map.MapRaidCrystalTracker.RaidCrystalMarker;
 import com.pokeisland.gts.map.PokeStonksMinimapRenderer;
 import com.pokeisland.gts.map.PokeStonksWaypointScreen;
 import com.pokeisland.gts.map.PokeStonksWishlistManager;
@@ -148,6 +152,7 @@ public final class PokeStonksInGameHud {
         MINIMAP("Minimap (Carte)", false),
         EGG_HATCH("Éclosion d'Œufs", false),
         RADAR_ALERT("Alerte Shiny/Lég/Chasse", false),
+        RAID_ALERT("Alerte Cristaux Raid", false),
         EVO_ALERT("Évolution prête", false),
         MONEY("Argent Serveur", false),
         PARTY_SELECTOR("Sélecteur Équipe", false),
@@ -362,6 +367,7 @@ public final class PokeStonksInGameHud {
             WorldMapStore.tick(client);
             WaypointManager.tick(client);
             PokeStonksRadarAlertTracker.tick(client);
+            PokeStonksRaidAlertTracker.tick(client);
             PokeStonksEvolutionTracker.tick(client);
             PokeStonksPartyTracker.syncVanillaPartyVisibility();
             PokeStonksBattleTracker.syncVanillaBattleOverlayVisibility();
@@ -379,6 +385,7 @@ public final class PokeStonksInGameHud {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             PokeStonksLegendTracker.reset();
             PokeStonksRadarAlertTracker.clear();
+            PokeStonksRaidAlertTracker.clear();
             PokeStonksEvolutionTracker.clear();
             PokeStonksPartyTracker.resetVisibilityCache();
             PokeStonksBattleTracker.resetVisibilityCache();
@@ -386,6 +393,7 @@ public final class PokeStonksInGameHud {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             PokeStonksLegendTracker.reset();
             PokeStonksRadarAlertTracker.clear();
+            PokeStonksRaidAlertTracker.clear();
             PokeStonksEvolutionTracker.clear();
             PokeStonksPartyTracker.resetVisibilityCache();
             PokeStonksBattleTracker.resetVisibilityCache();
@@ -454,6 +462,7 @@ public final class PokeStonksInGameHud {
             case MINIMAP -> cfg.minimapLayout;
             case EGG_HATCH -> cfg.eggHatchLayout;
             case RADAR_ALERT -> cfg.radarAlertLayout;
+            case RAID_ALERT -> cfg.raidAlertLayout;
             case EVO_ALERT -> cfg.evoAlertLayout;
             case MONEY -> cfg.moneyLayout;
             case PARTY_SELECTOR -> cfg.partySelectorLayout;
@@ -489,6 +498,7 @@ public final class PokeStonksInGameHud {
             case MINIMAP -> true;
             case EGG_HATCH -> !PokeStonksEggTracker.getEggs(false).isEmpty();
             case RADAR_ALERT -> !PokeStonksRadarAlertTracker.getActiveAlerts().isEmpty();
+            case RAID_ALERT -> !PokeStonksRaidAlertTracker.getActiveAlerts().isEmpty();
             case EVO_ALERT -> !PokeStonksEvolutionTracker.getReadyEvolutions(false).isEmpty();
             case MONEY -> PokeStonksPlayerTracker.getMoneyInfo(false).hasData();
             case PARTY_SELECTOR -> !PokeStonksPartyTracker.getSnapshot(false).members().isEmpty();
@@ -521,6 +531,7 @@ public final class PokeStonksInGameHud {
             case MINIMAP -> new int[]{PokeStonksMinimapRenderer.PANEL_W, PokeStonksMinimapRenderer.PANEL_H};
             case EGG_HATCH -> computeEggHatchSize(preview);
             case RADAR_ALERT -> computeRadarAlertSize(preview);
+            case RAID_ALERT -> computeRaidAlertSize(preview);
             case EVO_ALERT -> computeEvoAlertSize(preview);
             case MONEY -> computeMoneySize(preview);
             case PARTY_SELECTOR -> computePartySelectorSize(preview);
@@ -671,6 +682,7 @@ public final class PokeStonksInGameHud {
             case MINIMAP -> PokeStonksMinimapRenderer.drawMinimapModule(context, tr, canvasBridge, uiCanvas, sx, sy, scale, preview);
             case EGG_HATCH -> drawEggHatchModule(context, tr, canvasBridge, uiCanvas, preview);
             case RADAR_ALERT -> drawRadarAlertModule(context, tr, canvasBridge, uiCanvas, preview);
+            case RAID_ALERT -> drawRaidAlertModule(context, tr, canvasBridge, uiCanvas, preview);
             case EVO_ALERT -> drawEvoAlertModule(context, tr, canvasBridge, uiCanvas, preview);
             case MONEY -> drawMoneyModule(context, tr, canvasBridge, uiCanvas, preview);
             case PARTY_SELECTOR -> drawPartySelectorModule(context, tr, canvasBridge, uiCanvas, preview);
@@ -1737,6 +1749,112 @@ public final class PokeStonksInGameHud {
             int pw = Math.round(tr.getWidth(posStr) * 0.68f);
             drawScaledText(context, tr, posStr, panelW - 8 - pw, yOff + 19, 0.68f, COLOR_SUBTEXT, true);
             drawScaledText(context, tr, truncate(tr, al.name(), panelW - 44 - pw), 32, yOff + 18, 0.80f, COLOR_WHITE, true);
+        }
+    }
+
+    // =========================================================================
+    // Module 14b : Alerte Cristaux de Raid (RAID_ALERT)
+    // =========================================================================
+
+    private static int[] computeRaidAlertSize(boolean preview) {
+        List<ActiveRaidAlert> alerts = PokeStonksRaidAlertTracker.getActiveAlerts();
+        int count = (!alerts.isEmpty()) ? Math.min(3, alerts.size()) : (preview ? 1 : 0);
+        if (count <= 0) {
+            return new int[]{214, 42};
+        }
+        return new int[]{214, count * 42 + (count - 1) * 3};
+    }
+
+    private static void drawRaidAlertModule(
+            DrawContext context,
+            TextRenderer tr,
+            HudCanvasBridge canvasBridge,
+            Object uiCanvas,
+            boolean preview
+    ) {
+        List<ActiveRaidAlert> alerts = PokeStonksRaidAlertTracker.getActiveAlerts();
+        boolean useSample = alerts.isEmpty() && preview;
+        int count = useSample ? 1 : Math.min(3, alerts.size());
+        if (count == 0) {
+            return;
+        }
+
+        MinecraftClient client = MinecraftClient.getInstance();
+        float pulse = 0.65f + 0.35f * (float) Math.sin((System.currentTimeMillis() % 1000L) / 1000.0 * Math.PI * 2.0);
+        int panelW = 214;
+        int cardH = 42;
+
+        for (int i = 0; i < count; i++) {
+            RaidCrystalMarker rc = useSample
+                    ? new RaidCrystalMarker(
+                    124, 68, -210, 5, "T5", "★★★★★",
+                    "Feu", 0xFFFB923C, MapRaidCrystalTracker.colorForTier(5),
+                    true, false, 1, "Dracaufeu",
+                    PokeStonksPlayerTracker.resolveSpeciesIcon("charizard"), true)
+                    : alerts.get(i).marker();
+
+            int yOff = i * (cardH + 3);
+            int accent = rc.tierColor();
+            int pulseAlpha = 140 + Math.round(115 * pulse);
+            int pulseBorder = (pulseAlpha << 24) | (accent & 0x00FFFFFF);
+
+            drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, yOff, panelW, cardH, 8.0f);
+            drawGtsPill(context, canvasBridge, uiCanvas, 3, yOff + 3, panelW - 6, cardH - 6, 5.5f, COLOR_PILL_DARK, pulseBorder);
+
+            // Cadre sprite du Boss (ou cristal améthyste par défaut)
+            int glowBg = (Math.round(70 * pulse) << 24) | (accent & 0x00FFFFFF);
+            context.fill(6, yOff + 8, 32, yOff + 34, 0xCC061326);
+            context.fill(6, yOff + 8, 32, yOff + 34, glowBg);
+            drawRectBorder(context, 6, yOff + 8, 26, 26, accent);
+
+            ItemStack icon = (rc.bossIcon() != null && !rc.bossIcon().isEmpty())
+                    ? rc.bossIcon()
+                    : new ItemStack(Items.AMETHYST_SHARD);
+            context.getMatrices().push();
+            context.getMatrices().translate(8.5f, yOff + 10.5f, 0.0f);
+            context.getMatrices().scale(1.30f, 1.30f, 1.0f);
+            context.drawItem(icon, 0, 0);
+            context.getMatrices().pop();
+
+            // Direction et distance temps réel
+            String dirDist = "";
+            if (useSample) {
+                dirDist = "NE · 42m";
+            } else if (client != null && client.player != null) {
+                double dx = (rc.x() + 0.5) - client.player.getX();
+                double dz = (rc.z() + 0.5) - client.player.getZ();
+                int dist = (int) Math.round(Math.hypot(dx, dz));
+                dirDist = PokeStonksRadarAlertTracker.formatRelativeDirection(dx, dz) + " · " + dist + "m";
+            }
+
+            // Ligne 1 : Tier + Étoiles à gauche, Direction · Distance à droite
+            String header = "◆ RAID " + rc.tierLabel() + " " + rc.stars();
+            int ddw = Math.round(tr.getWidth(dirDist) * 0.74f);
+            drawScaledText(context, tr, dirDist, panelW - 8 - ddw, yOff + 6, 0.74f, COLOR_GOLD, true);
+            drawScaledText(context, tr, truncate(tr, header, panelW - 46 - ddw), 36, yOff + 6, 0.75f, accent, true);
+
+            // Ligne 2 : Nom du Pokémon Boss + Coordonnées
+            String bossLabel = (rc.bossName() != null && !rc.bossName().isBlank())
+                    ? rc.bossName()
+                    : "Cristal de Raid";
+            String posStr = rc.x() + ", " + rc.y() + ", " + rc.z();
+            int pw = Math.round(tr.getWidth(posStr) * 0.66f);
+            drawScaledText(context, tr, posStr, panelW - 8 - pw, yOff + 18, 0.66f, COLOR_SUBTEXT, true);
+            drawScaledText(context, tr, truncate(tr, bossLabel, panelW - 46 - pw), 36, yOff + 17, 0.80f, COLOR_WHITE, true);
+
+            // Ligne 3 : Type élémentaire · Statut · Joueurs
+            String statusTxt = rc.atMaxClears() ? "Complet" : (rc.active() ? "Actif" : "Inactif");
+            StringBuilder details = new StringBuilder();
+            if (rc.raidTypeName() != null && !rc.raidTypeName().isBlank()) {
+                details.append("Type: ").append(rc.raidTypeName()).append(" · ");
+            }
+            details.append(statusTxt);
+            if (rc.playerCount() > 0) {
+                details.append(" · ").append(rc.playerCount()).append(rc.playerCount() > 1 ? " joueurs" : " joueur");
+            }
+            int detailColor = rc.atMaxClears() ? COLOR_RED_URGENT
+                    : (rc.raidTypeName() != null && !rc.raidTypeName().isBlank() ? rc.typeColor() : COLOR_SUBTEXT);
+            drawScaledText(context, tr, truncate(tr, details.toString(), panelW - 44), 36, yOff + 29, 0.70f, detailColor, true);
         }
     }
 

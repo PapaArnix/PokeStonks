@@ -31,12 +31,14 @@ Mod client **Fabric 1.21.1** conçu pour **PokeIsland** : suivi passif des prix 
 ### 🗺️ Carte, Minimap & Radar
 - **Minimap & Carte plein écran** : rendu des chunks, mode grotte automatique, grille des chunks et courbes de niveau.
 - **Radar d'entités & Alertes** : repérage des Pokémon (**Shiny**, **Légendaires**, **PokeHunt**, non-capturés du Pokédex et **Wishlist** personnalisable) avec alertes visuelles et sonores, ainsi que joueurs, mobs et **cristaux de raid**.
+- **Alerte Cristaux de Raid** : notification HUD dédiée avec direction, distance en temps réel, Tier (`T1`–`T7`), Pokémon Boss, type élémentaire, statut et nombre de joueurs.
 - **Waypoints & Balises 3D** : création de repères manuels, waypoint automatique au lieu de mort et balises visibles en jeu.
 
 ### 🖥️ HUDs & Éditeur intégré
 - **HUDs en jeu** : Timer Légendaire, Grand Timer, Légendaires, Missions, Quêtes du Pass, Alertes de quête, XP Dresseur, Pokédex, PokeHunt, Équipement, FPS/CPS, Éclosion d'œufs et Alerte d'évolution.
 - **Sélecteur d'équipe** : affichage de votre équipe Pokémon déplaçable avec orientation **verticale ou horizontale**.
 - **Éditeur de HUD** : déplacez, redimensionnez (échelle) et activez/désactivez chaque élément librement, avec un bouton pour basculer entre le **mode normal** et le **mode combat**.
+- **Profils de HUD & Partage** : sauvegardez plusieurs configurations de HUD, renommez-les, changez de profil en 1 clic, et **exportez / importez** vos configurations via un code partageable (`POKESTONKS-HUD:...`).
 
 ### ⚔️ Combat
 - **HUDs de combat unifiés** : fiches Pokémon allié et ennemi, journal de combat et menu/HUD des attaques déplaçable.

@@ -62,6 +62,7 @@ public class GtsConfig {
     public HudLayout minimapLayout = new HudLayout(true, 1.0f, 0.96f, 1.0f);
     public HudLayout eggHatchLayout = new HudLayout(true, 0.0f, 0.72f, 0.95f);
     public HudLayout radarAlertLayout = new HudLayout(true, 0.5f, 0.10f, 1.0f);
+    public HudLayout raidAlertLayout = new HudLayout(true, 0.5f, 0.20f, 1.0f);
     public HudLayout evoAlertLayout = new HudLayout(true, 0.5f, 0.82f, 1.0f);
     public HudLayout moneyLayout = new HudLayout(true, 0.0f, 0.09f, 0.95f);
     public HudLayout partySelectorLayout = new HudLayout(true, 0.0f, 0.50f, 0.95f);
@@ -97,6 +98,7 @@ public class GtsConfig {
         public boolean alertLegendary = true;
         public boolean alertHunt = true;
         public boolean alertWishlist = true;
+        public boolean alertRaid = true;
         public boolean alertSound = true;
         public List<String> wishlistSpecies = new ArrayList<>();
         public String mapViewMode = "SURFACE";
@@ -153,6 +155,7 @@ public class GtsConfig {
         if (minimapLayout == null) minimapLayout = new HudLayout(true, 1.0f, 0.96f, 1.0f);
         if (eggHatchLayout == null) eggHatchLayout = new HudLayout(true, 0.0f, 0.72f, 0.95f);
         if (radarAlertLayout == null) radarAlertLayout = new HudLayout(true, 0.5f, 0.10f, 1.0f);
+        if (raidAlertLayout == null) raidAlertLayout = new HudLayout(true, 0.5f, 0.20f, 1.0f);
         if (evoAlertLayout == null) evoAlertLayout = new HudLayout(true, 0.5f, 0.82f, 1.0f);
         if (moneyLayout == null) moneyLayout = new HudLayout(true, 0.0f, 0.09f, 0.95f);
         if (partySelectorLayout == null) partySelectorLayout = new HudLayout(true, 0.0f, 0.50f, 0.95f);
@@ -177,6 +180,7 @@ public class GtsConfig {
         minimapLayout.scale = clamp(minimapLayout.scale <= 0f ? 1.0f : minimapLayout.scale, 0.5f, 1.75f);
         eggHatchLayout.scale = clamp(eggHatchLayout.scale <= 0f ? 0.95f : eggHatchLayout.scale, 0.5f, 1.75f);
         radarAlertLayout.scale = clamp(radarAlertLayout.scale <= 0f ? 1.0f : radarAlertLayout.scale, 0.5f, 1.75f);
+        raidAlertLayout.scale = clamp(raidAlertLayout.scale <= 0f ? 1.0f : raidAlertLayout.scale, 0.5f, 1.75f);
         evoAlertLayout.scale = clamp(evoAlertLayout.scale <= 0f ? 1.0f : evoAlertLayout.scale, 0.5f, 1.75f);
         moneyLayout.scale = clamp(moneyLayout.scale <= 0f ? 0.95f : moneyLayout.scale, 0.5f, 1.75f);
         partySelectorLayout.scale = clamp(partySelectorLayout.scale <= 0f ? 0.95f : partySelectorLayout.scale, 0.5f, 1.75f);
@@ -201,6 +205,7 @@ public class GtsConfig {
         minimapLayout = new HudLayout(true, 1.0f, 0.96f, 1.0f);
         eggHatchLayout = new HudLayout(true, 0.0f, 0.72f, 0.95f);
         radarAlertLayout = new HudLayout(true, 0.5f, 0.10f, 1.0f);
+        raidAlertLayout = new HudLayout(true, 0.5f, 0.20f, 1.0f);
         evoAlertLayout = new HudLayout(true, 0.5f, 0.82f, 1.0f);
         moneyLayout = new HudLayout(true, 0.0f, 0.09f, 0.95f);
         partySelectorLayout = new HudLayout(true, 0.0f, 0.50f, 0.95f);
