@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="PokeStonks-logo.png" alt="PokéStonks Logo" width="220" />
+</p>
+
+# PokéStonks
+
+Mod client **Fabric 1.21.1** conçu pour **PokeIsland** : suivi passif des prix GTS, carte interactive avec radar, HUDs personnalisables et interface de combat unifiée.
+
+---
+
+## ✨ Fonctionnalités principales
+
+### 💰 GTS & Économie
+- **Historique des prix (30 jours)** : enregistrement passif des prix unitaires lors de la navigation dans le GTS.
+- **Graphique intégré & Infobulles** : affichage de la moyenne, du minimum et du maximum sur 30 jours directement dans le lore des items et dans un panneau graphique latéral.
+- **HUD Argent** : affichage permanent du solde sur le serveur.
+
+### 🗺️ Carte, Minimap & Radar
+- **Minimap & Carte plein écran** : rendu des chunks, mode grotte automatique, grille des chunks et courbes de niveau.
+- **Radar d'entités & Alertes** : repérage des Pokémon (**Shiny**, **Légendaires**, **PokeHunt**, non-capturés du Pokédex et **Wishlist** personnalisable) avec alertes visuelles et sonores, ainsi que joueurs, mobs et **cristaux de raid**.
+- **Waypoints & Balises 3D** : création de repères manuels, waypoint automatique au lieu de mort et balises visibles en jeu.
+
+### 🖥️ HUDs & Éditeur intégré
+- **HUDs en jeu** : Timer Légendaire, Grand Timer, Légendaires, Missions, Quêtes du Pass, Alertes de quête, XP Dresseur, Pokédex, PokeHunt, Équipement, FPS/CPS, Éclosion d'œufs et Alerte d'évolution.
+- **Sélecteur d'équipe** : affichage de votre équipe Pokémon déplaçable avec orientation **verticale ou horizontale**.
+- **Éditeur de HUD** : déplacez, redimensionnez (échelle) et activez/désactivez chaque élément librement, avec un bouton pour basculer entre le **mode normal** et le **mode combat**.
+
+### ⚔️ Combat
+- **HUDs de combat unifiés** : fiches Pokémon allié et ennemi, journal de combat et menu/HUD des attaques déplaçable.
+
+---
+
+## 🎮 Raccourcis & Commandes
+
+| Touche par défaut | Action |
+| :--- | :--- |
+| `O` | Ouvrir l'éditeur de HUD |
+| `J` | Ouvrir la carte plein écran |
+| `B` | Créer un waypoint |
+| `]` / `[` | Zoomer / dézoomer la minimap |
+
+**Commandes client :**
+- `/pokestonks` ou `/pokehud` — Ouvre l'éditeur de HUD
+- `/pokemap` ou `/carte` — Ouvre la carte plein écran
+- `/pokewaypoint` — Ouvre la gestion des waypoints
+- `/pokewishlist` — Gère la liste de souhaits du radar
+
+---
+
+## 📦 Prérequis & Compilation
+
+- **Minecraft** : `1.21.1`
+- **Fabric Loader** : `>= 0.16.0`
+- **Fabric API** : `0.104.0+1.21.1`
+- **Java** : `21`
+
+Pour compiler le mod depuis les sources :
+```bash
+./gradlew build
+```
+Le fichier `.jar` compilé est généré dans `build/libs/`.
+
+---
+
+## 📄 Licence
+
+Ce projet est sous licence [MIT](LICENSE).

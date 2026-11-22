@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+out/
+
+# IDE
+.vscode/
+.idea/
+*.iml
+bin/
+
+# Minecraft / Fabric runtime
+run/
+logs/
+crash-reports/
+
+# Compiled artifacts
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# OS
+.DS_Store
+Thumbs.db
