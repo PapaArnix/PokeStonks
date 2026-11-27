@@ -688,7 +688,7 @@ public final class PokeStonksBattleTracker {
             getStorageMethod = ccClass.getMethod("getStorage");
 
             Class<?> storageMgrClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientStorageManager");
-            storageGetMyPartyMethod = storageMgrClass.getMethod("getMyParty");
+            storageGetMyPartyMethod = storageMgrClass.getMethod("getParty");
             Class<?> partyClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientParty");
             partyFindByUuidMethod = partyClass.getMethod("findByUUID", UUID.class);
 

@@ -71,8 +71,11 @@ public final class PokeStonksBattleGuiOverlay {
     private static Method typeGetDisplayNameMethod;
     private static Method typeGetHueMethod;
     private static Method moveGetMoveSetMethod;
+    private static Method moveMousePrimaryClickedMethod;
     private static Method movesetGetCanTeraMethod;
     private static Field gimmickTextureField;
+    private static Method gimmickGetXMethod;
+    private static Method gimmickGetYMethod;
     private static Method gimmickGetToggledMethod;
     private static Method gimmickToggleMethod;
 
@@ -487,7 +490,16 @@ public final class PokeStonksBattleGuiOverlay {
                         drawScaledText(context, tr, txt, gx + (gw - tw) / 2.0f, gy + 4.5f, 0.70f,
                                 toggled ? COLOR_GOLD : gAccent, true);
 
-                        if (gimmickToggleMethod != null) {
+                        if (moveMousePrimaryClickedMethod != null && gimmickGetXMethod != null && gimmickGetYMethod != null) {
+                            addScaledHit(ox, oy, scale, gx, gy, gw, 16, () -> {
+                                try {
+                                    float gbx = ((Number) gimmickGetXMethod.invoke(gb)).floatValue();
+                                    float gby = ((Number) gimmickGetYMethod.invoke(gb)).floatValue();
+                                    moveMousePrimaryClickedMethod.invoke(selection, (double) (gbx + 2.0f), (double) (gby + 2.0f));
+                                } catch (Throwable ignored) {
+                                }
+                            });
+                        } else if (gimmickToggleMethod != null) {
                             addScaledHit(ox, oy, scale, gx, gy, gw, 16, () -> {
                                 try {
                                     gimmickToggleMethod.invoke(gb);
@@ -722,6 +734,7 @@ public final class PokeStonksBattleGuiOverlay {
             moveGetMoveTilesMethod = moveSelectionClass.getMethod("getMoveTiles");
             moveGetGimmickButtonsMethod = moveSelectionClass.getMethod("getGimmickButtons");
             moveGetMoveSetMethod = moveSelectionClass.getMethod("getMoveSet");
+            moveMousePrimaryClickedMethod = moveSelectionClass.getMethod("mousePrimaryClicked", double.class, double.class);
 
             Class<?> movesetClass = Class.forName("com.cobblemon.mod.common.battles.ShowdownMoveset");
             movesetGetCanTeraMethod = movesetClass.getMethod("getCanTerastallize");
@@ -749,6 +762,8 @@ public final class PokeStonksBattleGuiOverlay {
 
             try {
                 Class<?> gbClass = Class.forName("com.cobblemon.mod.common.client.gui.battle.subscreen.BattleGimmickButton");
+                gimmickGetXMethod = gbClass.getMethod("getX");
+                gimmickGetYMethod = gbClass.getMethod("getY");
                 gimmickGetToggledMethod = gbClass.getMethod("getToggled");
                 gimmickToggleMethod = gbClass.getMethod("toggle");
                 gimmickTextureField = gbClass.getDeclaredField("texture");

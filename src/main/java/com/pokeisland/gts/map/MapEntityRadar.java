@@ -439,8 +439,8 @@ public final class MapEntityRadar {
             ccInstanceForStorage = ccClass.getField("INSTANCE").get(null);
             ccGetStorageMethod = ccClass.getMethod("getStorage");
             Class<?> smClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientStorageManager");
-            storageGetPartyMethod = smClass.getMethod("getMyParty");
-            storageGetPcMethod = smClass.getMethod("getPC");
+            storageGetPartyMethod = smClass.getMethod("getParty");
+            storageGetPcMethod = smClass.getMethod("getPcStores");
             Class<?> pcClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientPC");
             pcGetBoxesMethod = pcClass.getMethod("getBoxes");
         } catch (Throwable ignored) {
@@ -471,12 +471,16 @@ public final class MapEntityRadar {
                 }
             }
             if (storageGetPcMethod != null && pcGetBoxesMethod != null) {
-                Object pc = storageGetPcMethod.invoke(storage);
-                if (pc != null && pcGetBoxesMethod.invoke(pc) instanceof Iterable<?> boxes) {
-                    for (Object box : boxes) {
-                        if (box instanceof Iterable<?> slots) {
-                            for (Object mon : slots) {
-                                collectSpeciesId(mon);
+                Object pcsObj = storageGetPcMethod.invoke(storage);
+                if (pcsObj instanceof java.util.Map<?, ?> pcMap) {
+                    for (Object pc : pcMap.values()) {
+                        if (pc != null && pcGetBoxesMethod.invoke(pc) instanceof Iterable<?> boxes) {
+                            for (Object box : boxes) {
+                                if (box instanceof Iterable<?> slots) {
+                                    for (Object mon : slots) {
+                                        collectSpeciesId(mon);
+                                    }
+                                }
                             }
                         }
                     }
