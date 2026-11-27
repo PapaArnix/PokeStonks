@@ -2385,15 +2385,16 @@ public final class PokeStonksInGameHud {
             float radius
     ) {
         PokeStonksTheme theme = PokeStonksTheme.current();
-        float r = Math.max(2.0f, radius * theme.radiusScale);
+        float r = Math.max(0.0f, radius * theme.radiusScale);
         if (uiCanvas != null) {
             bridge.drawPanel(uiCanvas, x, y, w, h, r, theme.outerTop, theme.outerBottom);
-            bridge.drawPanel(uiCanvas, x + 2f, y + 2f, w - 4f, h - 4f, Math.max(2f, r - 2f), theme.innerTop, theme.innerBottom);
+            bridge.drawPanel(uiCanvas, x + 2f, y + 2f, w - 4f, h - 4f, Math.max(0f, r - 2f), theme.innerTop, theme.innerBottom);
             bridge.flush(uiCanvas);
         } else {
             context.fill(x, y, x + w, y + h, theme.innerBottom);
             drawRectBorder(context, x, y, w, h, theme.outerTop);
         }
+        drawWindowOrnaments(context, theme, x, y, w, h);
     }
 
     public static void drawGtsPill(
@@ -2409,7 +2410,7 @@ public final class PokeStonksInGameHud {
             int borderColor
     ) {
         PokeStonksTheme theme = PokeStonksTheme.current();
-        float r = Math.max(2.0f, radius * theme.radiusScale);
+        float r = Math.max(0.0f, radius * theme.radiusScale);
         int bg = theme.remapColor(bgColor);
         int border = theme.remapColor(borderColor);
         if (uiCanvas != null) {
@@ -2420,6 +2421,97 @@ public final class PokeStonksInGameHud {
             context.fill(x, y, x + w, y + h, bg);
             drawRectBorder(context, x, y, w, h, border);
         }
+        drawPillOrnaments(context, theme, x, y, w, h, border);
+    }
+
+    private static void drawWindowOrnaments(DrawContext context, PokeStonksTheme theme, int x, int y, int w, int h) {
+        if (w < 16 || h < 12) return;
+        int acc = theme.accent;
+        switch (theme.ornamentStyle) {
+            case GTS_ROUNDED -> {
+                // Style GTS classique sans surcharge
+            }
+            case CYBER_CHAMFER -> {
+                // Équerres néon anguleuses aux 4 coins + barre supérieure
+                int len = Math.min(7, Math.min(w, h) / 3);
+                context.fill(x, y, x + len, y + 1, acc);
+                context.fill(x, y, x + 1, y + len, acc);
+                context.fill(x + w - len, y, x + w, y + 1, acc);
+                context.fill(x + w - 1, y, x + w, y + len, acc);
+                context.fill(x, y + h - 1, x + len, y + h, acc);
+                context.fill(x, y + h - len, x + 1, y + h, acc);
+                context.fill(x + w - len, y + h - 1, x + w, y + h, acc);
+                context.fill(x + w - 1, y + h - len, x + w, y + h, acc);
+                int barW = Math.min(24, w / 3);
+                context.fill(x + (w - barW) / 2, y, x + (w + barW) / 2, y + 1, acc);
+            }
+            case LEAF_CRYSTAL -> {
+                // Gemmes losanges aux 4 coins
+                drawDiamondGem(context, x + 2, y + 2, acc);
+                drawDiamondGem(context, x + w - 3, y + 2, acc);
+                drawDiamondGem(context, x + 2, y + h - 3, acc);
+                drawDiamondGem(context, x + w - 3, y + h - 3, acc);
+            }
+            case POKEBALL_TECH -> {
+                // Rivets Pokéball (rouge/blanc) sur les coins supérieurs + encoches latérales
+                int white = 0xFFFFFFFF;
+                int red = 0xFFEF4444;
+                context.fill(x + 1, y + 1, x + 4, y + 2, red);
+                context.fill(x + 1, y + 2, x + 4, y + 3, white);
+                context.fill(x + w - 4, y + 1, x + w - 1, y + 2, red);
+                context.fill(x + w - 4, y + 2, x + w - 1, y + 3, white);
+                int midY = y + h / 2;
+                context.fill(x, midY - 2, x + 2, midY + 2, white);
+                context.fill(x + w - 2, midY - 2, x + w, midY + 2, white);
+            }
+            case ROYAL_FILIGREE -> {
+                // Fleurons dorés en escalier aux 4 coins + joyau central en haut/bas
+                context.fill(x, y, x + 5, y + 1, acc);
+                context.fill(x, y, x + 1, y + 5, acc);
+                context.fill(x + 2, y + 2, x + 4, y + 4, acc);
+
+                context.fill(x + w - 5, y, x + w, y + 1, acc);
+                context.fill(x + w - 1, y, x + w, y + 5, acc);
+                context.fill(x + w - 4, y + 2, x + w - 2, y + 4, acc);
+
+                context.fill(x, y + h - 1, x + 5, y + h, acc);
+                context.fill(x, y + h - 5, x + 1, y + h, acc);
+                context.fill(x + 2, y + h - 4, x + 4, y + h - 2, acc);
+
+                context.fill(x + w - 5, y + h - 1, x + w, y + h, acc);
+                context.fill(x + w - 1, y + h - 5, x + w, y + h, acc);
+                context.fill(x + w - 4, y + h - 4, x + w - 2, y + h - 2, acc);
+
+                drawDiamondGem(context, x + w / 2, y + 1, acc);
+                drawDiamondGem(context, x + w / 2, y + h - 2, acc);
+            }
+        }
+    }
+
+    private static void drawPillOrnaments(DrawContext context, PokeStonksTheme theme, int x, int y, int w, int h, int border) {
+        if (w < 16 || h < 10) return;
+        switch (theme.ornamentStyle) {
+            case CYBER_CHAMFER -> {
+                context.fill(x, y, x + 3, y + 1, border);
+                context.fill(x + w - 3, y + h - 1, x + w, y + h, border);
+            }
+            case ROYAL_FILIGREE -> {
+                context.fill(x + 1, y + h / 2 - 1, x + 2, y + h / 2 + 1, theme.accent);
+                context.fill(x + w - 2, y + h / 2 - 1, x + w - 1, y + h / 2 + 1, theme.accent);
+            }
+            case POKEBALL_TECH -> {
+                context.fill(x + 1, y + 1, x + 2, y + 3, 0xFFEF4444);
+                context.fill(x + w - 2, y + 1, x + w - 1, y + 3, 0xFFFFFFFF);
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static void drawDiamondGem(DrawContext context, int cx, int cy, int color) {
+        context.fill(cx, cy - 2, cx + 1, cy + 3, color);
+        context.fill(cx - 2, cy, cx + 3, cy + 1, color);
+        context.fill(cx - 1, cy - 1, cx + 2, cy + 2, color);
     }
 
     public static void drawProgressBar(DrawContext context, int x, int y, int w, int h, float progress, int fillColor) {

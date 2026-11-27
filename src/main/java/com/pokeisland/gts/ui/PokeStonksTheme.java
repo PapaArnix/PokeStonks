@@ -3,12 +3,13 @@ package com.pokeisland.gts.ui;
 import com.pokeisland.gts.client.GtsConfig;
 
 /**
- * Thèmes visuels globaux de PokéStonks (couleurs et style d'arrondi).
+ * Thèmes visuels globaux de PokéStonks (couleurs, forme et ornements).
  */
 public enum PokeStonksTheme {
     GTS_BLUE(
             "GTS_BLUE",
             "GTS Classique",
+            OrnamentStyle.GTS_ROUNDED,
             0xEA6AB3F2, 0xEA4A9ADF,
             0xE82E84E0, 0xE81F72C9,
             0xEB0D4A90, 0xEB083366, 0xFF3D83C2,
@@ -19,46 +20,59 @@ public enum PokeStonksTheme {
     NEON_DARK(
             "NEON_DARK",
             "Néon Sombre",
+            OrnamentStyle.CYBER_CHAMFER,
             0xEE1E293B, 0xEE0F172A,
             0xEE0B1120, 0xEE060A14,
             0xEB111C33, 0xEB080E1C, 0xFF22D3EE,
             0xFF22D3EE, 0xFF0891B2, 0xFF041421,
             0xFFE2E8F0, 0xFF94A3B8,
-            0.45f
+            0.0f
     ),
     EMERALD(
             "EMERALD",
             "Émeraude",
+            OrnamentStyle.LEAF_CRYSTAL,
             0xEA34D399, 0xEA10B981,
             0xE80D5C43, 0xE8063B2B,
             0xEB063828, 0xEB04261B, 0xFF34D399,
             0xFFA7F3D0, 0xFF6EE7B7, 0xFF052E16,
             0xFFD1FAE5, 0xFF6EE7B7,
-            1.0f
+            0.9f
     ),
     CRIMSON(
             "CRIMSON",
             "Pokéball Crimson",
+            OrnamentStyle.POKEBALL_TECH,
             0xEAF87171, 0xEADC2626,
             0xE87F1D1D, 0xE8450A0A,
             0xEB3B0A10, 0xEB240509, 0xFFF87171,
             0xFFFDE047, 0xFFEAB308, 0xFF2E0808,
             0xFFFEE2E2, 0xFFFCA5A5,
-            0.85f
+            0.65f
     ),
     ROYAL_GOLD(
             "ROYAL_GOLD",
             "Royaume Doré",
+            OrnamentStyle.ROYAL_FILIGREE,
             0xEAFFD54F, 0xEAD97706,
             0xE81E1B2E, 0xE8110F1C,
             0xEB1A172B, 0xEB0E0C18, 0xFFFBBF24,
             0xFFFFE74B, 0xFFF59E0B, 0xFF1C1404,
             0xFFFEF3C7, 0xFFFCD34D,
-            1.15f
+            1.25f
     );
+
+    public enum OrnamentStyle {
+        GTS_ROUNDED,
+        CYBER_CHAMFER,
+        LEAF_CRYSTAL,
+        POKEBALL_TECH,
+        ROYAL_FILIGREE
+    }
 
     public final String id;
     public final String displayName;
+    public final OrnamentStyle ornamentStyle;
     public final int outerTop;
     public final int outerBottom;
     public final int innerTop;
@@ -74,7 +88,7 @@ public enum PokeStonksTheme {
     public final float radiusScale;
 
     PokeStonksTheme(
-            String id, String displayName,
+            String id, String displayName, OrnamentStyle ornamentStyle,
             int outerTop, int outerBottom,
             int innerTop, int innerBottom,
             int pillBg, int pillDark, int pillBorder,
@@ -84,6 +98,7 @@ public enum PokeStonksTheme {
     ) {
         this.id = id;
         this.displayName = displayName;
+        this.ornamentStyle = ornamentStyle;
         this.outerTop = outerTop;
         this.outerBottom = outerBottom;
         this.innerTop = innerTop;
