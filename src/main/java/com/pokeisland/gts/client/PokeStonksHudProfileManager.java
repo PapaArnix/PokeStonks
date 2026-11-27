@@ -89,6 +89,7 @@ public final class PokeStonksHudProfileManager {
         public boolean showPriceInItemLore = true;
         public boolean showLegendaryTimerHud = true;
         public boolean showQuestsHud = true;
+        public boolean hideNonCombatHudsInBattle = false;
         public String themeId = "GTS_BLUE";
 
         public static HudProfileData captureFromConfig(GtsConfig cfg) {
@@ -120,6 +121,7 @@ public final class PokeStonksHudProfileManager {
             d.showPriceInItemLore = cfg.showPriceInItemLore;
             d.showLegendaryTimerHud = cfg.showLegendaryTimerHud;
             d.showQuestsHud = cfg.showQuestsHud;
+            d.hideNonCombatHudsInBattle = cfg.hideNonCombatHudsInBattle;
             d.themeId = cfg.themeId;
             return d;
         }
@@ -152,6 +154,7 @@ public final class PokeStonksHudProfileManager {
             cfg.showPriceInItemLore = showPriceInItemLore;
             cfg.showLegendaryTimerHud = showLegendaryTimerHud;
             cfg.showQuestsHud = showQuestsHud;
+            cfg.hideNonCombatHudsInBattle = hideNonCombatHudsInBattle;
             if (themeId != null && !themeId.isBlank()) cfg.themeId = themeId;
             cfg.ensureLayoutsInitialized();
             GtsConfig.save();

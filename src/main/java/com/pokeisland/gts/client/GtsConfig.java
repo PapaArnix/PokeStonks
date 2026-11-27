@@ -41,6 +41,9 @@ public class GtsConfig {
     /** Masque automatiquement les anciens HUDs texturés de Légendaire/Quêtes de PokeIsland pour éviter tout doublon à l'écran. */
     public boolean replaceDefaultPokeIslandHuds = true;
 
+    /** Masque les HUDs hors-combat pendant un duel pour éviter tout chevauchement. */
+    public boolean hideNonCombatHudsInBattle = false;
+
     /** Ancre horaire (epoch ms) du check de spawn légendaire synchronisée via /legendaire (comme dans PokeHUD). */
     public long legendCheckAnchor = 0L;
 

@@ -88,7 +88,7 @@ public class PokeStonksHudEditorScreen extends Screen {
         for (HudType t : HudType.values()) {
             if (t.combatOnly == combat) count++;
         }
-        return combat ? count : (count + 3);
+        return combat ? (count + 1) : (count + 3);
     }
 
     private int getExpandedPanelHeight() {
@@ -335,6 +335,15 @@ public class PokeStonksHudEditorScreen extends Screen {
                 PokeStonksInGameHud.drawScaledText(context, this.textRenderer, "Thème Visuel",
                         panelX + 12, rowY + 3.0f, 0.88f, COLOR_WHITE, true);
                 drawMiniButton(context, panelX + CTRL_W - 88, rowY + 1, 78, ROW_H - 2, curTheme.displayName, mouseX, mouseY, false);
+            }
+        } else {
+            if (rowY + ROW_H >= listTop && rowY <= listBottom) {
+                PokeStonksInGameHud.drawGtsPill(context, canvasBridge, uiCanvas,
+                        panelX + 6, rowY, CTRL_W - 12, ROW_H, 4.5f, COLOR_PILL_BG,
+                        cfg.hideNonCombatHudsInBattle ? COLOR_PILL_BORDER : 0x88FF6464);
+                PokeStonksInGameHud.drawScaledText(context, this.textRenderer, "Masquer hors-combat",
+                        panelX + 12, rowY + 3.0f, 0.88f, cfg.hideNonCombatHudsInBattle ? COLOR_WHITE : COLOR_MUTED, true);
+                drawTogglePill(context, panelX + CTRL_W - 58, rowY + 1, 48, ROW_H - 2, cfg.hideNonCombatHudsInBattle, mouseX, mouseY);
             }
         }
 
@@ -672,6 +681,14 @@ public class PokeStonksHudEditorScreen extends Screen {
             int themeBtnX = panelX + CTRL_W - 88;
             if (my >= rowY && my <= rowY + ROW_H && mx >= themeBtnX && mx <= themeBtnX + 78) {
                 cfg.themeId = PokeStonksTheme.current().next().id;
+                GtsConfig.save();
+                return true;
+            }
+        } else {
+            GtsConfig cfg = GtsConfig.get();
+            int togX = panelX + CTRL_W - 58;
+            if (my >= rowY && my <= rowY + ROW_H && mx >= togX && mx <= togX + 48) {
+                cfg.hideNonCombatHudsInBattle = !cfg.hideNonCombatHudsInBattle;
                 GtsConfig.save();
                 return true;
             }

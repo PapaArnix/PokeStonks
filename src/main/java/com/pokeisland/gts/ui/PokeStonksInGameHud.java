@@ -598,7 +598,7 @@ public final class PokeStonksInGameHud {
 
         boolean inBattle = PokeStonksBattleTracker.getSnapshot(false).inBattle();
         for (HudType type : HudType.values()) {
-            if (inBattle && !type.combatOnly) {
+            if (inBattle && !type.combatOnly && cfg.hideNonCombatHudsInBattle) {
                 continue;
             }
             HudLayout layout = getLayout(type);
@@ -2107,7 +2107,7 @@ public final class PokeStonksInGameHud {
             boolean hasBoosts = mon != null && !mon.boosts().isEmpty();
             boolean hasStats = mon != null && mon.statHp() > 0;
             boolean hasMeta = mon != null && (!mon.abilityName().isEmpty() || !mon.heldItemName().isEmpty() || !mon.speedRange().isEmpty());
-            int h = 34 + (hasStats ? 10 : 0) + (hasMeta ? 9 : 0) + (hasBoosts ? 10 : 0);
+            int h = 34 + (hasStats ? 19 : 0) + (hasMeta ? 9 : 0) + (hasBoosts ? 10 : 0);
             cardsH += h + (i > 0 ? 2 : 0);
         }
         return new int[]{218, 22 + cardsH};
@@ -2162,7 +2162,7 @@ public final class PokeStonksInGameHud {
             boolean hasBoosts = !mon.boosts().isEmpty();
             boolean hasStats = mon.statHp() > 0;
             boolean hasMeta = !mon.abilityName().isEmpty() || !mon.heldItemName().isEmpty() || !mon.speedRange().isEmpty();
-            int cardH = 34 + (hasStats ? 10 : 0) + (hasMeta ? 9 : 0) + (hasBoosts ? 10 : 0);
+            int cardH = 34 + (hasStats ? 19 : 0) + (hasMeta ? 9 : 0) + (hasBoosts ? 10 : 0);
 
             int cardBorder = mon.fainted() ? COLOR_RED_URGENT : (mon.shiny() ? COLOR_GOLD : (mon.wishlisted() ? 0xFFF472B6 : COLOR_PILL_BORDER));
             drawGtsPill(context, canvasBridge, uiCanvas, 4, ry, panelW - 8, cardH, 5.0f, COLOR_PILL_DARK, cardBorder);
@@ -2237,18 +2237,20 @@ public final class PokeStonksInGameHud {
 
             int curY = ry + 32;
 
-            // Ligne 4 : Toutes les stats (PV, ATQ, DEF, SPA, SPD, VIT)
+            // Ligne 4-5 : Toutes les stats sur 2 lignes lisibles (PV, ATQ, DEF / SPA, SPD, VIT)
             if (hasStats) {
                 String prefixStat = mon.statsAreBase() ? "Base " : "";
-                String statsLine = prefixStat
-                        + "PV:" + mon.statHp()
-                        + " ATQ:" + mon.statAtk()
-                        + " DEF:" + mon.statDef()
-                        + " SPA:" + mon.statSpa()
-                        + " SPD:" + mon.statSpd()
-                        + " VIT:" + mon.statSpe();
-                drawScaledText(context, tr, truncate(tr, statsLine, panelW - 14),
-                        8, curY + 1.0f, 0.62f, mon.statsAreBase() ? COLOR_SUBTEXT : COLOR_WHITE, true);
+                int statColor = mon.statsAreBase() ? COLOR_SUBTEXT : COLOR_WHITE;
+                int col1X = 8;
+                int col2X = 76;
+                int col3X = 144;
+                drawScaledText(context, tr, prefixStat + "PV: " + mon.statHp(), col1X, curY + 1.0f, 0.66f, statColor, true);
+                drawScaledText(context, tr, "ATQ: " + mon.statAtk(), col2X, curY + 1.0f, 0.66f, statColor, true);
+                drawScaledText(context, tr, "DEF: " + mon.statDef(), col3X, curY + 1.0f, 0.66f, statColor, true);
+                curY += 9;
+                drawScaledText(context, tr, prefixStat + "SPA: " + mon.statSpa(), col1X, curY + 1.0f, 0.66f, statColor, true);
+                drawScaledText(context, tr, "SPD: " + mon.statSpd(), col2X, curY + 1.0f, 0.66f, statColor, true);
+                drawScaledText(context, tr, "VIT: " + mon.statSpe(), col3X, curY + 1.0f, 0.66f, statColor, true);
                 curY += 10;
             }
 
