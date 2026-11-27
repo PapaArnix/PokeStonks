@@ -530,11 +530,20 @@ public final class PokeStonksPlayerTracker {
     // 3. Lecture de l'Armure & de l'Outil en main (Durabilité en chiffre)
     // =========================================================================
 
+    private static EquipmentInfo cachedEquipmentInfo = new EquipmentInfo(List.of(), null, null);
+    private static long lastEquipmentAtMs = 0L;
+
     public static EquipmentInfo getEquipmentInfo() {
+        long now = System.currentTimeMillis();
+        if (now - lastEquipmentAtMs < 100L) {
+            return cachedEquipmentInfo;
+        }
         MinecraftClient client = MinecraftClient.getInstance();
         PlayerEntity player = client != null ? client.player : null;
         if (player == null) {
-            return new EquipmentInfo(List.of(), null, null);
+            cachedEquipmentInfo = new EquipmentInfo(List.of(), null, null);
+            lastEquipmentAtMs = now;
+            return cachedEquipmentInfo;
         }
 
         List<SlotDurabilityEntry> armors = new ArrayList<>(4);
@@ -546,7 +555,9 @@ public final class PokeStonksPlayerTracker {
         SlotDurabilityEntry mainHand = inspectStack("Main", player.getMainHandStack());
         SlotDurabilityEntry offHand = inspectStack("2e Main", player.getOffHandStack());
 
-        return new EquipmentInfo(armors, mainHand, offHand);
+        cachedEquipmentInfo = new EquipmentInfo(armors, mainHand, offHand);
+        lastEquipmentAtMs = now;
+        return cachedEquipmentInfo;
     }
 
     private static SlotDurabilityEntry inspectStack(String label, ItemStack stack) {

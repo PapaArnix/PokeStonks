@@ -144,6 +144,8 @@ public final class PokeStonksBattleTracker {
     private static Method statGetShowdownIdMethod;
 
     private static Boolean lastHidePortraitsApplied = null;
+    private static BattleSnapshot cachedLiveSnapshot = EMPTY_SNAPSHOT;
+    private static long lastSnapshotAtMs = 0L;
 
     private PokeStonksBattleTracker() {}
 
@@ -169,6 +171,8 @@ public final class PokeStonksBattleTracker {
 
     public static void resetVisibilityCache() {
         lastHidePortraitsApplied = null;
+        cachedLiveSnapshot = EMPTY_SNAPSHOT;
+        lastSnapshotAtMs = 0L;
     }
 
     /**
@@ -228,6 +232,21 @@ public final class PokeStonksBattleTracker {
     }
 
     public static BattleSnapshot getSnapshot(boolean preview) {
+        if (!preview) {
+            long now = System.currentTimeMillis();
+            if (now - lastSnapshotAtMs < 50L) {
+                return cachedLiveSnapshot;
+            }
+        }
+        BattleSnapshot snap = computeSnapshotInternal(preview);
+        if (!preview) {
+            cachedLiveSnapshot = snap;
+            lastSnapshotAtMs = System.currentTimeMillis();
+        }
+        return snap;
+    }
+
+    private static BattleSnapshot computeSnapshotInternal(boolean preview) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.player == null || client.world == null) {
             return preview ? sampleSnapshot() : EMPTY_SNAPSHOT;

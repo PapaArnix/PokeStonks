@@ -92,8 +92,27 @@ public final class PokeStonksPartyTracker {
         lastHiddenApplied = null;
     }
 
+    private static PartySnapshot cachedLiveSnapshot = new PartySnapshot(List.of(), 0);
+    private static long lastSnapshotAtMs = 0L;
+
     @SuppressWarnings("unchecked")
     public static PartySnapshot getSnapshot(boolean preview) {
+        if (!preview) {
+            long now = System.currentTimeMillis();
+            if (now - lastSnapshotAtMs < 100L) {
+                return cachedLiveSnapshot;
+            }
+        }
+        PartySnapshot snap = computeSnapshotInternal(preview);
+        if (!preview) {
+            cachedLiveSnapshot = snap;
+            lastSnapshotAtMs = System.currentTimeMillis();
+        }
+        return snap;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static PartySnapshot computeSnapshotInternal(boolean preview) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.player == null || client.world == null) {
             return preview ? sampleSnapshot() : new PartySnapshot(List.of(), 0);

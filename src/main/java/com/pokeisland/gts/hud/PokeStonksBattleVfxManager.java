@@ -60,6 +60,7 @@ public final class PokeStonksBattleVfxManager {
     private static final Pattern USED_EN = Pattern.compile("^(.+?)\\s+used\\s+(.+?)(?:\\s*!)?$");
 
     private static final Map<String, MoveMeta> MOVE_CACHE = new HashMap<>();
+    private static final Map<Long, DustParticleEffect> DUST_CACHE = new HashMap<>();
     private static boolean moveCacheBuilt = false;
 
     private static final List<ActiveVfx> ACTIVE_VFX = new ArrayList<>();
@@ -126,14 +127,15 @@ public final class PokeStonksBattleVfxManager {
                 lastBattleId = battleId;
             }
 
-            List<ActiveFieldMon> fieldMons = collectFieldMons(client);
-            processNewMessages(client, battle, fieldMons);
-            stepActiveVfx(client.world);
+            processNewMessages(client, battle);
+            if (!ACTIVE_VFX.isEmpty()) {
+                stepActiveVfx(client.world);
+            }
         } catch (Throwable ignored) {
         }
     }
 
-    private static void processNewMessages(MinecraftClient client, Object battle, List<ActiveFieldMon> fieldMons) {
+    private static void processNewMessages(MinecraftClient client, Object battle) {
         if (battleGetMessagesMethod == null || queueMessagesField == null) return;
         try {
             Object queue = battleGetMessagesMethod.invoke(battle);
@@ -144,6 +146,11 @@ public final class PokeStonksBattleVfxManager {
             if (size < processedMessageCount) {
                 processedMessageCount = 0;
             }
+            if (size == processedMessageCount) {
+                return;
+            }
+
+            List<ActiveFieldMon> fieldMons = collectFieldMons(client);
             for (int i = processedMessageCount; i < size; i++) {
                 String line = extractPlainLine(rawList.get(i));
                 if (!line.isEmpty()) {
@@ -301,10 +308,16 @@ public final class PokeStonksBattleVfxManager {
     }
 
     private static DustParticleEffect dustOf(int rgb, float scale) {
+        long key = (((long) (rgb & 0x00FFFFFF)) << 16) | (Math.round(scale * 100.0f) & 0xFFFFL);
+        DustParticleEffect cached = DUST_CACHE.get(key);
+        if (cached != null) return cached;
+        if (DUST_CACHE.size() > 128) DUST_CACHE.clear();
         float r = ((rgb >> 16) & 0xFF) / 255.0f;
         float g = ((rgb >> 8) & 0xFF) / 255.0f;
         float b = (rgb & 0xFF) / 255.0f;
-        return new DustParticleEffect(new Vector3f(r, g, b), scale);
+        DustParticleEffect created = new DustParticleEffect(new Vector3f(r, g, b), scale);
+        DUST_CACHE.put(key, created);
+        return created;
     }
 
     private static ParticleEffect particleForType(String type) {
