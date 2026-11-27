@@ -88,7 +88,7 @@ public class PokeStonksHudEditorScreen extends Screen {
         for (HudType t : HudType.values()) {
             if (t.combatOnly == combat) count++;
         }
-        return combat ? (count + 1) : (count + 3);
+        return combat ? (count + 2) : (count + 3);
     }
 
     private int getExpandedPanelHeight() {
@@ -344,6 +344,15 @@ public class PokeStonksHudEditorScreen extends Screen {
                 PokeStonksInGameHud.drawScaledText(context, this.textRenderer, "Masquer hors-combat",
                         panelX + 12, rowY + 3.0f, 0.88f, cfg.hideNonCombatHudsInBattle ? COLOR_WHITE : COLOR_MUTED, true);
                 drawTogglePill(context, panelX + CTRL_W - 58, rowY + 1, 48, ROW_H - 2, cfg.hideNonCombatHudsInBattle, mouseX, mouseY);
+            }
+            rowY += ROW_H + ROW_GAP;
+            if (rowY + ROW_H >= listTop && rowY <= listBottom) {
+                PokeStonksInGameHud.drawGtsPill(context, canvasBridge, uiCanvas,
+                        panelX + 6, rowY, CTRL_W - 12, ROW_H, 4.5f, COLOR_PILL_BG,
+                        cfg.battleAttackAnimations ? COLOR_PILL_BORDER : 0x88FF6464);
+                PokeStonksInGameHud.drawScaledText(context, this.textRenderer, "Animations attaques (Beta)",
+                        panelX + 12, rowY + 3.0f, 0.82f, cfg.battleAttackAnimations ? COLOR_WHITE : COLOR_MUTED, true);
+                drawTogglePill(context, panelX + CTRL_W - 58, rowY + 1, 48, ROW_H - 2, cfg.battleAttackAnimations, mouseX, mouseY);
             }
         }
 
@@ -689,6 +698,12 @@ public class PokeStonksHudEditorScreen extends Screen {
             int togX = panelX + CTRL_W - 58;
             if (my >= rowY && my <= rowY + ROW_H && mx >= togX && mx <= togX + 48) {
                 cfg.hideNonCombatHudsInBattle = !cfg.hideNonCombatHudsInBattle;
+                GtsConfig.save();
+                return true;
+            }
+            rowY += ROW_H + ROW_GAP;
+            if (my >= rowY && my <= rowY + ROW_H && mx >= togX && mx <= togX + 48) {
+                cfg.battleAttackAnimations = !cfg.battleAttackAnimations;
                 GtsConfig.save();
                 return true;
             }

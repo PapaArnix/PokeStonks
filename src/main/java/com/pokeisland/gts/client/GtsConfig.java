@@ -44,6 +44,9 @@ public class GtsConfig {
     /** Masque les HUDs hors-combat pendant un duel pour éviter tout chevauchement. */
     public boolean hideNonCombatHudsInBattle = true;
 
+    /** Active les effets visuels (particules/projectiles/ondes de choc) sur les attaques en combat (Beta). */
+    public boolean battleAttackAnimations = true;
+
     /** Ancre horaire (epoch ms) du check de spawn légendaire synchronisée via /legendaire (comme dans PokeHUD). */
     public long legendCheckAnchor = 0L;
 

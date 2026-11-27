@@ -5,6 +5,7 @@ import com.pokeisland.gts.client.GtsConfig;
 import com.pokeisland.gts.client.GtsConfig.HudLayout;
 import com.pokeisland.gts.client.GtsTrackerClient;
 import com.pokeisland.gts.hud.PokeStonksBattleTracker;
+import com.pokeisland.gts.hud.PokeStonksBattleVfxManager;
 import com.pokeisland.gts.hud.PokeStonksBattleTracker.BattleMonEntry;
 import com.pokeisland.gts.hud.PokeStonksBattleTracker.BattleSnapshot;
 import com.pokeisland.gts.hud.PokeStonksBattleTracker.StatBoostBadge;
@@ -372,6 +373,7 @@ public final class PokeStonksInGameHud {
             PokeStonksPartyTracker.syncVanillaPartyVisibility();
             PokeStonksBattleTracker.syncVanillaBattleOverlayVisibility();
             PokeStonksBattleTracker.tickAnimations();
+            PokeStonksBattleVfxManager.tick(client);
             PokeStonksPcSortOverlay.tick(client);
         });
 
@@ -388,6 +390,7 @@ public final class PokeStonksInGameHud {
             PokeStonksRadarAlertTracker.clear();
             PokeStonksRaidAlertTracker.clear();
             PokeStonksEvolutionTracker.clear();
+            PokeStonksBattleVfxManager.clear();
             PokeStonksPartyTracker.resetVisibilityCache();
             PokeStonksBattleTracker.resetVisibilityCache();
         });
@@ -396,6 +399,7 @@ public final class PokeStonksInGameHud {
             PokeStonksRadarAlertTracker.clear();
             PokeStonksRaidAlertTracker.clear();
             PokeStonksEvolutionTracker.clear();
+            PokeStonksBattleVfxManager.clear();
             PokeStonksPartyTracker.resetVisibilityCache();
             PokeStonksBattleTracker.resetVisibilityCache();
         });
