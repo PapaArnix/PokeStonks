@@ -60,6 +60,39 @@ public enum PokeStonksTheme {
             0xFFFFE74B, 0xFFF59E0B, 0xFF1C1404,
             0xFFFEF3C7, 0xFFFCD34D,
             1.25f
+    ),
+    AMETHYST(
+            "AMETHYST",
+            "Améthyste",
+            OrnamentStyle.AMETHYST_RUNE,
+            0xEAC084FC, 0xEA7E22CE,
+            0xE83B0764, 0xE81E0536,
+            0xEB2E084E, 0xEB19042B, 0xFFC084FC,
+            0xFFF0ABFC, 0xFFD946EF, 0xFF240433,
+            0xFFF3E8FF, 0xFFD8B4FE,
+            0.55f
+    ),
+    FROST_ICE(
+            "FROST_ICE",
+            "Glace Polaire",
+            OrnamentStyle.FROST_CRYSTAL,
+            0xEABAE6FD, 0xEA38BDF8,
+            0xE80C4A6E, 0xE8082F49,
+            0xEB093854, 0xEB052236, 0xFF7DD3FC,
+            0xFFE0F2FE, 0xFF38BDF8, 0xFF082F49,
+            0xFFE0F2FE, 0xFF7DD3FC,
+            0.25f
+    ),
+    MAGMA_FIRE(
+            "MAGMA_FIRE",
+            "Magma Braise",
+            OrnamentStyle.MAGMA_CLAW,
+            0xEAFF8A3D, 0xEAEA580C,
+            0xE83B1206, 0xE81F0803,
+            0xEB2E0E05, 0xEB1A0702, 0xFFFB923C,
+            0xFFFDE047, 0xFFF97316, 0xFF290D02,
+            0xFFFFEDD5, 0xFFFDBA74,
+            0.0f
     );
 
     public enum OrnamentStyle {
@@ -67,7 +100,10 @@ public enum PokeStonksTheme {
         CYBER_CHAMFER,
         LEAF_CRYSTAL,
         POKEBALL_TECH,
-        ROYAL_FILIGREE
+        ROYAL_FILIGREE,
+        AMETHYST_RUNE,
+        FROST_CRYSTAL,
+        MAGMA_CLAW
     }
 
     public final String id;

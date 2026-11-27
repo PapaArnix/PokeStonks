@@ -2425,65 +2425,107 @@ public final class PokeStonksInGameHud {
     }
 
     private static void drawWindowOrnaments(DrawContext context, PokeStonksTheme theme, int x, int y, int w, int h) {
-        if (w < 16 || h < 12) return;
+        if (w < 20 || h < 14) return;
         int acc = theme.accent;
         switch (theme.ornamentStyle) {
             case GTS_ROUNDED -> {
                 // Style GTS classique sans surcharge
             }
             case CYBER_CHAMFER -> {
-                // Équerres néon anguleuses aux 4 coins + barre supérieure
-                int len = Math.min(7, Math.min(w, h) / 3);
-                context.fill(x, y, x + len, y + 1, acc);
-                context.fill(x, y, x + 1, y + len, acc);
-                context.fill(x + w - len, y, x + w, y + 1, acc);
-                context.fill(x + w - 1, y, x + w, y + len, acc);
-                context.fill(x, y + h - 1, x + len, y + h, acc);
-                context.fill(x, y + h - len, x + 1, y + h, acc);
-                context.fill(x + w - len, y + h - 1, x + w, y + h, acc);
-                context.fill(x + w - 1, y + h - len, x + w, y + h, acc);
-                int barW = Math.min(24, w / 3);
-                context.fill(x + (w - barW) / 2, y, x + (w + barW) / 2, y + 1, acc);
+                // Équerres néon épaisses (2px) aux 4 coins + barre de scan supérieure
+                int len = Math.min(11, Math.min(w, h) / 3);
+                context.fill(x - 1, y - 1, x + len, y + 1, acc);
+                context.fill(x - 1, y - 1, x + 1, y + len, acc);
+                context.fill(x + w - len, y - 1, x + w + 1, y + 1, acc);
+                context.fill(x + w - 1, y - 1, x + w + 1, y + len, acc);
+                context.fill(x - 1, y + h - 1, x + len, y + h + 1, acc);
+                context.fill(x - 1, y + h - len, x + 1, y + h + 1, acc);
+                context.fill(x + w - len, y + h - 1, x + w + 1, y + h + 1, acc);
+                context.fill(x + w - 1, y + h - len, x + w + 1, y + h + 1, acc);
+                int barW = Math.min(36, w / 3);
+                context.fill(x + (w - barW) / 2, y - 1, x + (w + barW) / 2, y + 1, acc);
             }
             case LEAF_CRYSTAL -> {
-                // Gemmes losanges aux 4 coins
-                drawDiamondGem(context, x + 2, y + 2, acc);
-                drawDiamondGem(context, x + w - 3, y + 2, acc);
-                drawDiamondGem(context, x + 2, y + h - 3, acc);
-                drawDiamondGem(context, x + w - 3, y + h - 3, acc);
+                // Gros cristaux facettés 7x7px aux 4 coins + liserés latéraux
+                drawDiamondGem(context, x + 3, y + 3, acc, 0xFF10B981);
+                drawDiamondGem(context, x + w - 4, y + 3, acc, 0xFF10B981);
+                drawDiamondGem(context, x + 3, y + h - 4, acc, 0xFF10B981);
+                drawDiamondGem(context, x + w - 4, y + h - 4, acc, 0xFF10B981);
+                int leafW = Math.min(20, w / 4);
+                context.fill(x + (w - leafW) / 2, y, x + (w + leafW) / 2, y + 2, acc);
+                context.fill(x + (w - leafW) / 2, y + h - 2, x + (w + leafW) / 2, y + h, acc);
             }
             case POKEBALL_TECH -> {
-                // Rivets Pokéball (rouge/blanc) sur les coins supérieurs + encoches latérales
-                int white = 0xFFFFFFFF;
-                int red = 0xFFEF4444;
-                context.fill(x + 1, y + 1, x + 4, y + 2, red);
-                context.fill(x + 1, y + 2, x + 4, y + 3, white);
-                context.fill(x + w - 4, y + 1, x + w - 1, y + 2, red);
-                context.fill(x + w - 4, y + 2, x + w - 1, y + 3, white);
+                // Mini-Pokéballs 7x7px dans les coins supérieurs + encoches latérales marquées
+                drawMiniPokeball(context, x + 1, y + 1);
+                drawMiniPokeball(context, x + w - 8, y + 1);
                 int midY = y + h / 2;
-                context.fill(x, midY - 2, x + 2, midY + 2, white);
-                context.fill(x + w - 2, midY - 2, x + w, midY + 2, white);
+                context.fill(x - 1, midY - 4, x + 2, midY + 4, 0xFFFFFFFF);
+                context.fill(x - 1, midY - 1, x + 2, midY + 1, 0xFF1E293B);
+                context.fill(x + w - 2, midY - 4, x + w + 1, midY + 4, 0xFFFFFFFF);
+                context.fill(x + w - 2, midY - 1, x + w + 1, midY + 1, 0xFF1E293B);
             }
             case ROYAL_FILIGREE -> {
-                // Fleurons dorés en escalier aux 4 coins + joyau central en haut/bas
-                context.fill(x, y, x + 5, y + 1, acc);
-                context.fill(x, y, x + 1, y + 5, acc);
-                context.fill(x + 2, y + 2, x + 4, y + 4, acc);
+                // Grands fleurons royaux 9x9px (2px d'épaisseur) aux 4 coins + joyaux sertis
+                int len = Math.min(9, Math.min(w, h) / 3);
+                // Haut-gauche
+                context.fill(x - 1, y - 1, x + len, y + 1, acc);
+                context.fill(x - 1, y - 1, x + 1, y + len, acc);
+                context.fill(x + 2, y + 2, x + 5, y + 5, acc);
+                // Haut-droite
+                context.fill(x + w - len, y - 1, x + w + 1, y + 1, acc);
+                context.fill(x + w - 1, y - 1, x + w + 1, y + len, acc);
+                context.fill(x + w - 5, y + 2, x + w - 2, y + 5, acc);
+                // Bas-gauche
+                context.fill(x - 1, y + h - 1, x + len, y + h + 1, acc);
+                context.fill(x - 1, y + h - len, x + 1, y + h + 1, acc);
+                context.fill(x + 2, y + h - 5, x + 5, y + h - 2, acc);
+                // Bas-droite
+                context.fill(x + w - len, y + h - 1, x + w + 1, y + h + 1, acc);
+                context.fill(x + w - 1, y + h - len, x + w + 1, y + h + 1, acc);
+                context.fill(x + w - 5, y + h - 5, x + w - 2, y + h - 2, acc);
 
-                context.fill(x + w - 5, y, x + w, y + 1, acc);
-                context.fill(x + w - 1, y, x + w, y + 5, acc);
-                context.fill(x + w - 4, y + 2, x + w - 2, y + 4, acc);
+                drawDiamondGem(context, x + w / 2, y + 1, acc, theme.accentBottom);
+                drawDiamondGem(context, x + w / 2, y + h - 2, acc, theme.accentBottom);
+            }
+            case AMETHYST_RUNE -> {
+                // Chevrons/runes d'améthyste aux 4 coins + joyaux violets
+                drawDiamondGem(context, x + 3, y + 3, acc, 0xFFA855F7);
+                drawDiamondGem(context, x + w - 4, y + 3, acc, 0xFFA855F7);
+                drawDiamondGem(context, x + 3, y + h - 4, acc, 0xFFA855F7);
+                drawDiamondGem(context, x + w - 4, y + h - 4, acc, 0xFFA855F7);
+                context.fill(x + 8, y, x + 18, y + 2, 0xFFD946EF);
+                context.fill(x + w - 18, y, x + w - 8, y + 2, 0xFFD946EF);
+                context.fill(x + 8, y + h - 2, x + 18, y + h, 0xFFD946EF);
+                context.fill(x + w - 18, y + h - 2, x + w - 8, y + h, 0xFFD946EF);
+            }
+            case FROST_CRYSTAL -> {
+                // Flocons / pointes de glace 7x7px aux 4 coins + barres givrées
+                drawSnowflakeCorner(context, x + 3, y + 3, acc);
+                drawSnowflakeCorner(context, x + w - 4, y + 3, acc);
+                drawSnowflakeCorner(context, x + 3, y + h - 4, acc);
+                drawSnowflakeCorner(context, x + w - 4, y + h - 4, acc);
+                context.fill(x + 10, y, x + w - 10, y + 1, 0xFFE0F2FE);
+            }
+            case MAGMA_CLAW -> {
+                // Griffes/braises de magma 2px aux 4 coins + points ardents
+                int len = Math.min(10, Math.min(w, h) / 3);
+                int ember = 0xFFEF4444;
+                context.fill(x - 1, y - 1, x + len, y + 1, acc);
+                context.fill(x - 1, y - 1, x + 1, y + len, acc);
+                context.fill(x + 3, y + 3, x + 6, y + 6, ember);
 
-                context.fill(x, y + h - 1, x + 5, y + h, acc);
-                context.fill(x, y + h - 5, x + 1, y + h, acc);
-                context.fill(x + 2, y + h - 4, x + 4, y + h - 2, acc);
+                context.fill(x + w - len, y - 1, x + w + 1, y + 1, acc);
+                context.fill(x + w - 1, y - 1, x + w + 1, y + len, acc);
+                context.fill(x + w - 6, y + 3, x + w - 3, y + 6, ember);
 
-                context.fill(x + w - 5, y + h - 1, x + w, y + h, acc);
-                context.fill(x + w - 1, y + h - 5, x + w, y + h, acc);
-                context.fill(x + w - 4, y + h - 4, x + w - 2, y + h - 2, acc);
+                context.fill(x - 1, y + h - 1, x + len, y + h + 1, acc);
+                context.fill(x - 1, y + h - len, x + 1, y + h + 1, acc);
+                context.fill(x + 3, y + h - 6, x + 6, y + h - 3, ember);
 
-                drawDiamondGem(context, x + w / 2, y + 1, acc);
-                drawDiamondGem(context, x + w / 2, y + h - 2, acc);
+                context.fill(x + w - len, y + h - 1, x + w + 1, y + h + 1, acc);
+                context.fill(x + w - 1, y + h - len, x + w + 1, y + h + 1, acc);
+                context.fill(x + w - 6, y + h - 6, x + w - 3, y + h - 3, ember);
             }
         }
     }
@@ -2491,27 +2533,61 @@ public final class PokeStonksInGameHud {
     private static void drawPillOrnaments(DrawContext context, PokeStonksTheme theme, int x, int y, int w, int h, int border) {
         if (w < 16 || h < 10) return;
         switch (theme.ornamentStyle) {
-            case CYBER_CHAMFER -> {
-                context.fill(x, y, x + 3, y + 1, border);
-                context.fill(x + w - 3, y + h - 1, x + w, y + h, border);
+            case CYBER_CHAMFER, MAGMA_CLAW -> {
+                context.fill(x, y, x + 5, y + 1, border);
+                context.fill(x, y, x + 1, y + 4, border);
+                context.fill(x + w - 5, y + h - 1, x + w, y + h, border);
+                context.fill(x + w - 1, y + h - 4, x + w, y + h, border);
             }
-            case ROYAL_FILIGREE -> {
-                context.fill(x + 1, y + h / 2 - 1, x + 2, y + h / 2 + 1, theme.accent);
-                context.fill(x + w - 2, y + h / 2 - 1, x + w - 1, y + h / 2 + 1, theme.accent);
+            case ROYAL_FILIGREE, AMETHYST_RUNE -> {
+                context.fill(x + 1, y + h / 2 - 2, x + 3, y + h / 2 + 2, theme.accent);
+                context.fill(x + w - 3, y + h / 2 - 2, x + w - 1, y + h / 2 + 2, theme.accent);
             }
             case POKEBALL_TECH -> {
-                context.fill(x + 1, y + 1, x + 2, y + 3, 0xFFEF4444);
-                context.fill(x + w - 2, y + 1, x + w - 1, y + 3, 0xFFFFFFFF);
+                context.fill(x + 1, y + 1, x + 3, y + 4, 0xFFEF4444);
+                context.fill(x + 1, y + 4, x + 3, y + 7, 0xFFFFFFFF);
+                context.fill(x + w - 3, y + 1, x + w - 1, y + 4, 0xFFEF4444);
+                context.fill(x + w - 3, y + 4, x + w - 1, y + 7, 0xFFFFFFFF);
+            }
+            case LEAF_CRYSTAL, FROST_CRYSTAL -> {
+                context.fill(x + 1, y + 1, x + 3, y + 3, theme.accent);
+                context.fill(x + w - 3, y + 1, x + w - 1, y + 3, theme.accent);
+                context.fill(x + 1, y + h - 3, x + 3, y + h - 1, theme.accent);
+                context.fill(x + w - 3, y + h - 3, x + w - 1, y + h - 1, theme.accent);
             }
             default -> {
             }
         }
     }
 
-    private static void drawDiamondGem(DrawContext context, int cx, int cy, int color) {
-        context.fill(cx, cy - 2, cx + 1, cy + 3, color);
-        context.fill(cx - 2, cy, cx + 3, cy + 1, color);
-        context.fill(cx - 1, cy - 1, cx + 2, cy + 2, color);
+    private static void drawDiamondGem(DrawContext context, int cx, int cy, int outerColor, int coreColor) {
+        context.fill(cx, cy - 3, cx + 1, cy + 4, outerColor);
+        context.fill(cx - 3, cy, cx + 4, cy + 1, outerColor);
+        context.fill(cx - 2, cy - 1, cx + 3, cy + 2, outerColor);
+        context.fill(cx - 1, cy - 2, cx + 2, cy + 3, outerColor);
+        context.fill(cx - 1, cy - 1, cx + 2, cy + 2, coreColor);
+    }
+
+    private static void drawMiniPokeball(DrawContext context, int x, int y) {
+        int red = 0xFFEF4444;
+        int dark = 0xFF0F172A;
+        int white = 0xFFFFFFFF;
+        context.fill(x + 1, y, x + 6, y + 3, red);
+        context.fill(x, y + 1, x + 7, y + 3, red);
+        context.fill(x, y + 3, x + 7, y + 4, dark);
+        context.fill(x + 1, y + 4, x + 6, y + 7, white);
+        context.fill(x, y + 4, x + 7, y + 6, white);
+        context.fill(x + 2, y + 2, x + 5, y + 5, dark);
+        context.fill(x + 3, y + 3, x + 4, y + 4, white);
+    }
+
+    private static void drawSnowflakeCorner(DrawContext context, int cx, int cy, int color) {
+        context.fill(cx, cy - 3, cx + 1, cy + 4, color);
+        context.fill(cx - 3, cy, cx + 4, cy + 1, color);
+        context.fill(cx - 2, cy - 2, cx - 1, cy - 1, color);
+        context.fill(cx + 2, cy - 2, cx + 3, cy - 1, color);
+        context.fill(cx - 2, cy + 2, cx - 1, cy + 3, color);
+        context.fill(cx + 2, cy + 2, cx + 3, cy + 3, color);
     }
 
     public static void drawProgressBar(DrawContext context, int x, int y, int w, int h, float progress, int fillColor) {
