@@ -47,6 +47,9 @@ public class GtsConfig {
     /** Onglet actif du panneau Missions (-1 = Tout, 0..6 = catégorie). */
     public int missionsTab = -1;
 
+    /** Thème visuel global du mod (GTS_BLUE, NEON_DARK, EMERALD, CRIMSON, ROYAL_GOLD). */
+    public String themeId = "GTS_BLUE";
+
     /** Configurations individuelles de position (x, y en ratio 0..1), échelle (scale) et activation (enabled) de chaque HUD. */
     public HudLayout timerLayout = new HudLayout(true, 1.0f, 0.0f, 1.0f);
     public HudLayout legendsLayout = new HudLayout(true, 1.0f, 0.09f, 0.9f);
@@ -85,6 +88,7 @@ public class GtsConfig {
         public boolean showPokemon = true;
         public boolean showSpecialPokemonLabels = true;
         public boolean highlightUncaughtPokedex = true;
+        public boolean highlightLivingDex = true;
         public boolean showRaidCrystals = true;
         public int raidMinTier = 1;
         public boolean raidActiveOnly = false;
@@ -165,6 +169,7 @@ public class GtsConfig {
         if (battleMenuLayout == null) battleMenuLayout = new HudLayout(true, 1.0f, 0.98f, 1.0f);
         if (map == null) map = new MapSettings();
         map.ensureDefaults();
+        if (themeId == null || themeId.isBlank()) themeId = "GTS_BLUE";
 
         timerLayout.scale = clamp(timerLayout.scale <= 0f ? 1.0f : timerLayout.scale, 0.5f, 1.75f);
         legendsLayout.scale = clamp(legendsLayout.scale <= 0f ? 0.9f : legendsLayout.scale, 0.5f, 1.75f);

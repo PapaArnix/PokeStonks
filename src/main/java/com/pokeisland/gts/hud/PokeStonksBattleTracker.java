@@ -49,7 +49,18 @@ public final class PokeStonksBattleTracker {
             List<StatBoostBadge> boosts,
             boolean uncaught,
             boolean wishlisted,
-            ItemStack icon
+            ItemStack icon,
+            String abilityName,
+            String natureName,
+            String heldItemName,
+            int statHp,
+            int statAtk,
+            int statDef,
+            int statSpa,
+            int statSpd,
+            int statSpe,
+            boolean statsAreBase,
+            String speedRange
     ) {}
 
     public record BattleSnapshot(
@@ -108,6 +119,22 @@ public final class PokeStonksBattleTracker {
     private static Method propGetAspectsMethod;
     private static Method propGetShinyMethod;
     private static Method pokemonIsFaintedMethod;
+    private static Method monGetUuidMethod;
+    private static Method getStorageMethod;
+    private static Method storageGetMyPartyMethod;
+    private static Method partyFindByUuidMethod;
+    private static Method pokemonGetMaxHealthMethod;
+    private static Method pokemonGetAttackMethod;
+    private static Method pokemonGetDefenceMethod;
+    private static Method pokemonGetSpaMethod;
+    private static Method pokemonGetSpdMethod;
+    private static Method pokemonGetSpeedMethod;
+    private static Method pokemonGetAbilityMethod;
+    private static Method pokemonGetNatureMethod;
+    private static Method pokemonGetHeldItemMethod;
+    private static Method abilityGetDisplayNameMethod;
+    private static Method natureGetDisplayNameMethod;
+    private static Method speciesGetBaseStatsMethod;
     private static Method speciesGetResourceIdMethod;
     private static Method speciesGetPrimaryTypeMethod;
     private static Method speciesGetSecondaryTypeMethod;
@@ -441,15 +468,112 @@ public final class PokeStonksBattleTracker {
             boolean uncaught = checkWildBadges && speciesResId != null && PokeStonksPlayerTracker.isSpeciesUncaughtInPokedex(speciesResId);
             boolean wishlisted = checkWildBadges && PokeStonksWishlistManager.isWishlisted(speciesKey, name);
 
+            String abilityName = "";
+            String natureName = "";
+            String heldItemName = "";
+            int sHp = 0, sAtk = 0, sDef = 0, sSpa = 0, sSpd = 0, sSpe = 0;
+            boolean statsAreBase = true;
+            String speedRange = "";
+
+            Object ownPoke = findOwnPartyPokemon(mon);
+            if (ownPoke != null) {
+                statsAreBase = false;
+                sHp = readInt(pokemonGetMaxHealthMethod, ownPoke);
+                sAtk = readInt(pokemonGetAttackMethod, ownPoke);
+                sDef = readInt(pokemonGetDefenceMethod, ownPoke);
+                sSpa = readInt(pokemonGetSpaMethod, ownPoke);
+                sSpd = readInt(pokemonGetSpdMethod, ownPoke);
+                sSpe = readInt(pokemonGetSpeedMethod, ownPoke);
+                abilityName = readTranslatedDisplay(pokemonGetAbilityMethod, ownPoke, abilityGetDisplayNameMethod);
+                natureName = readTranslatedDisplay(pokemonGetNatureMethod, ownPoke, natureGetDisplayNameMethod);
+                if (pokemonGetHeldItemMethod != null) {
+                    Object heldObj = pokemonGetHeldItemMethod.invoke(ownPoke);
+                    if (heldObj instanceof ItemStack stack && !stack.isEmpty()) {
+                        heldItemName = stack.getName().getString().trim();
+                    }
+                }
+            } else if (species != null && speciesGetBaseStatsMethod != null) {
+                if (speciesGetBaseStatsMethod.invoke(species) instanceof Map<?, ?> baseMap) {
+                    for (Map.Entry<?, ?> e : baseMap.entrySet()) {
+                        if (e.getKey() == null || !(e.getValue() instanceof Number nv)) continue;
+                        String id = statGetShowdownIdMethod != null
+                                ? String.valueOf(statGetShowdownIdMethod.invoke(e.getKey())).toLowerCase(Locale.ROOT)
+                                : e.getKey().toString().toLowerCase(Locale.ROOT);
+                        int val = nv.intValue();
+                        switch (id) {
+                            case "hp" -> sHp = val;
+                            case "atk", "attack" -> sAtk = val;
+                            case "def", "defence", "defense" -> sDef = val;
+                            case "spa", "special_attack" -> sSpa = val;
+                            case "spd", "special_defence", "special_defense" -> sSpd = val;
+                            case "spe", "speed" -> sSpe = val;
+                        }
+                    }
+                    if (sSpe > 0) {
+                        int minSpe = Math.max(1, ((2 * sSpe) * level / 100 + 5) * 9 / 10);
+                        int maxSpe = Math.max(minSpe, ((2 * sSpe + 31 + 63) * level / 100 + 5) * 11 / 10);
+                        speedRange = minSpe + "–" + maxSpe;
+                    }
+                }
+            }
+
             return new BattleMonEntry(
                     name, level, hpVal, maxHp, hpRatio, hpFlat, fainted, shiny,
                     genderSym, genderCol, statusTag, statusCol,
                     type1Name, type1Color, type2Name, type2Color,
-                    boosts, uncaught, wishlisted, icon
+                    boosts, uncaught, wishlisted, icon,
+                    abilityName, natureName, heldItemName,
+                    sHp, sAtk, sDef, sSpa, sSpd, sSpe, statsAreBase, speedRange
             );
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static Object findOwnPartyPokemon(Object clientBattleMon) {
+        if (clientBattleMon == null || monGetUuidMethod == null || cobblemonClientInstance == null
+                || getStorageMethod == null || storageGetMyPartyMethod == null || partyFindByUuidMethod == null) {
+            return null;
+        }
+        try {
+            Object uuidObj = monGetUuidMethod.invoke(clientBattleMon);
+            if (!(uuidObj instanceof UUID uuid)) return null;
+            Object storage = getStorageMethod.invoke(cobblemonClientInstance);
+            if (storage == null) return null;
+            Object party = storageGetMyPartyMethod.invoke(storage);
+            if (party == null) return null;
+            return partyFindByUuidMethod.invoke(party, uuid);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int readInt(Method m, Object target) {
+        if (m == null || target == null) return 0;
+        try {
+            Object v = m.invoke(target);
+            return (v instanceof Number n) ? n.intValue() : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static String readTranslatedDisplay(Method getter, Object target, Method displayMethod) {
+        if (getter == null || target == null) return "";
+        try {
+            Object obj = getter.invoke(target);
+            if (obj == null) return "";
+            if (displayMethod != null) {
+                Object disp = displayMethod.invoke(obj);
+                if (disp instanceof Text txt) return txt.getString().trim();
+                if (disp instanceof String s) {
+                    String translated = Text.translatable(s).getString().trim();
+                    return translated.isEmpty() ? s : translated;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     private static String readTypeName(Object typeObj) {
@@ -530,13 +654,17 @@ public final class PokeStonksBattleTracker {
                 "♂", 0xFF60A5FA, "", 0,
                 "Feu", 0xFFFB923C, "Vol", 0xFF93C5FD,
                 List.of(new StatBoostBadge("+1 ATQ.S", 1), new StatBoostBadge("+1 VIT", 1)),
-                false, false, PokeStonksPlayerTracker.resolveSpeciesIcon("charizard")
+                false, false, PokeStonksPlayerTracker.resolveSpeciesIcon("charizard"),
+                "Brasier", "Timide", "Restes",
+                240, 148, 152, 214, 165, 208, false, ""
         );
         BattleMonEntry enemy = new BattleMonEntry(
                 "Rayquaza", 70, 0.64f, 1.0f, 0.64f, false, false, true,
                 "", 0xFFFFFFFF, "PAR", 0xFFFACC15,
                 "Dragon", 0xFF818CF8, "Vol", 0xFF93C5FD,
-                List.of(), true, true, PokeStonksPlayerTracker.resolveSpeciesIcon("rayquaza")
+                List.of(), true, true, PokeStonksPlayerTracker.resolveSpeciesIcon("rayquaza"),
+                "", "", "",
+                105, 150, 90, 150, 90, 95, true, "124–206"
         );
         return new BattleSnapshot(
                 true, true, true, "Dresseur", 5, 6, List.of(ally),
@@ -557,6 +685,12 @@ public final class PokeStonksBattleTracker {
             cobblemonClientInstance = ccClass.getField("INSTANCE").get(null);
             getBattleMethod = ccClass.getMethod("getBattle");
             getBattleOverlayMethod = ccClass.getMethod("getBattleOverlay");
+            getStorageMethod = ccClass.getMethod("getStorage");
+
+            Class<?> storageMgrClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientStorageManager");
+            storageGetMyPartyMethod = storageMgrClass.getMethod("getMyParty");
+            Class<?> partyClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientParty");
+            partyFindByUuidMethod = partyClass.getMethod("findByUUID", UUID.class);
 
             Class<?> overlayClass = Class.forName("com.cobblemon.mod.common.client.gui.battle.BattleOverlay");
             hidePortraitsField = overlayClass.getDeclaredField("hidePortraits");
@@ -591,6 +725,7 @@ public final class PokeStonksBattleTracker {
             animInvokeMethod = tileAnimClass.getMethod("invoke", actClass, float.class);
 
             Class<?> monClass = Class.forName("com.cobblemon.mod.common.client.battle.ClientBattlePokemon");
+            monGetUuidMethod = monClass.getMethod("getUuid");
             monGetDisplayNameMethod = monClass.getMethod("getDisplayName");
             monGetPropertiesMethod = monClass.getMethod("getProperties");
             monGetHpValueMethod = monClass.getMethod("getHpValue");
@@ -608,8 +743,23 @@ public final class PokeStonksBattleTracker {
 
             Class<?> pokeClass = Class.forName("com.cobblemon.mod.common.pokemon.Pokemon");
             pokemonIsFaintedMethod = pokeClass.getMethod("isFainted");
+            pokemonGetMaxHealthMethod = pokeClass.getMethod("getMaxHealth");
+            pokemonGetAttackMethod = pokeClass.getMethod("getAttack");
+            pokemonGetDefenceMethod = pokeClass.getMethod("getDefence");
+            pokemonGetSpaMethod = pokeClass.getMethod("getSpecialAttack");
+            pokemonGetSpdMethod = pokeClass.getMethod("getSpecialDefence");
+            pokemonGetSpeedMethod = pokeClass.getMethod("getSpeed");
+            pokemonGetAbilityMethod = pokeClass.getMethod("getAbility");
+            pokemonGetNatureMethod = pokeClass.getMethod("getNature");
+            pokemonGetHeldItemMethod = pokeClass.getMethod("getHeldItem$common");
+
+            Class<?> abilityClass = Class.forName("com.cobblemon.mod.common.api.abilities.Ability");
+            abilityGetDisplayNameMethod = abilityClass.getMethod("getDisplayName");
+            Class<?> natureClass = Class.forName("com.cobblemon.mod.common.pokemon.Nature");
+            natureGetDisplayNameMethod = natureClass.getMethod("getDisplayName");
 
             Class<?> speciesClass = Class.forName("com.cobblemon.mod.common.pokemon.Species");
+            speciesGetBaseStatsMethod = speciesClass.getMethod("getBaseStats");
             speciesGetResourceIdMethod = speciesClass.getMethod("getResourceIdentifier");
             speciesGetPrimaryTypeMethod = speciesClass.getMethod("getPrimaryType");
             speciesGetSecondaryTypeMethod = speciesClass.getMethod("getSecondaryType");

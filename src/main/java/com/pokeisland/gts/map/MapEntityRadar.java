@@ -56,7 +56,8 @@ public final class MapEntityRadar {
             UUID uuid,
             boolean uncaught,
             boolean huntTarget,
-            boolean wishlisted
+            boolean wishlisted,
+            boolean livingDexMissing
     ) {}
 
     private static final int MAX_ICON_CACHE = 512;
@@ -66,6 +67,13 @@ public final class MapEntityRadar {
     private static long lastScanAt = 0L;
 
     private static boolean cobblemonEntityReflectionChecked = false;
+    private static final Set<Identifier> LIVING_DEX_OWNED_CACHE = new HashSet<>();
+    private static long lastLivingDexScanAt = 0L;
+    private static Method ccGetStorageMethod;
+    private static Method storageGetPartyMethod;
+    private static Method storageGetPcMethod;
+    private static Method pcGetBoxesMethod;
+    private static Object ccInstanceForStorage;
     private static Class<?> pokemonEntityClass;
     private static Method entityGetPokemonMethod;
     private static Method entityGetExposedSpeciesMethod;
@@ -140,6 +148,7 @@ public final class MapEntityRadar {
                         otherPlayer.getUuid(),
                         false,
                         false,
+                        false,
                         false
                 ));
                 continue;
@@ -168,6 +177,7 @@ public final class MapEntityRadar {
                         entity.getUuid(),
                         false,
                         false,
+                        false,
                         false
                 ));
                 continue;
@@ -186,6 +196,7 @@ public final class MapEntityRadar {
                         ItemStack.EMPTY,
                         null,
                         entity.getUuid(),
+                        false,
                         false,
                         false,
                         false
@@ -300,6 +311,7 @@ public final class MapEntityRadar {
                     : (!speciesKey.isEmpty() ? PokeStonksPlayerTracker.resolveSpeciesName(speciesKey) : entity.getName().getString());
 
             boolean uncaught = speciesResId != null && PokeStonksPlayerTracker.isSpeciesUncaughtInPokedex(speciesResId);
+            boolean livingDexMissing = speciesResId != null && !isSpeciesInLivingDex(speciesResId);
             boolean huntTarget = PokeStonksPlayerTracker.isSpeciesInActiveHunt(speciesKey, displayName);
             boolean wishlisted = PokeStonksWishlistManager.isWishlisted(speciesKey, displayName);
 
@@ -326,7 +338,10 @@ public final class MapEntityRadar {
                 subtitle = "✦ SHINY · Niv. " + level;
             } else {
                 kind = EntityKind.POKEMON_NORMAL;
-                color = wishlisted ? 0xFFF472B6 : (huntTarget ? 0xFFFB923C : (uncaught ? 0xFF22D3EE : 0xFF4ADE80));
+                color = wishlisted ? 0xFFF472B6
+                        : (huntTarget ? 0xFFFB923C
+                        : (uncaught ? 0xFF22D3EE
+                        : (livingDexMissing ? 0xFF22C55E : 0xFF4ADE80)));
                 subtitle = "Pokémon · Niv. " + level;
             }
             if (wishlisted) {
@@ -337,6 +352,9 @@ public final class MapEntityRadar {
             }
             if (uncaught) {
                 subtitle += " · ◎ Non capturé";
+            }
+            if (livingDexMissing) {
+                subtitle += " · ✚ Living Dex";
             }
 
             return new RadarEntity(
@@ -353,7 +371,8 @@ public final class MapEntityRadar {
                     entity.getUuid(),
                     uncaught,
                     huntTarget,
-                    wishlisted
+                    wishlisted,
+                    livingDexMissing
             );
         } catch (Throwable t) {
             return null;
@@ -415,6 +434,65 @@ public final class MapEntityRadar {
             speciesGetResourceIdMethod = speciesClass.getMethod("getResourceIdentifier");
             speciesGetLabelsMethod = speciesClass.getMethod("getLabels");
             speciesGetTranslatedNameMethod = speciesClass.getMethod("getTranslatedName");
+
+            Class<?> ccClass = Class.forName("com.cobblemon.mod.common.client.CobblemonClient");
+            ccInstanceForStorage = ccClass.getField("INSTANCE").get(null);
+            ccGetStorageMethod = ccClass.getMethod("getStorage");
+            Class<?> smClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientStorageManager");
+            storageGetPartyMethod = smClass.getMethod("getMyParty");
+            storageGetPcMethod = smClass.getMethod("getPC");
+            Class<?> pcClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientPC");
+            pcGetBoxesMethod = pcClass.getMethod("getBoxes");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isSpeciesInLivingDex(Identifier speciesResId) {
+        if (speciesResId == null) return true;
+        long now = System.currentTimeMillis();
+        if (now - lastLivingDexScanAt > 2000L) {
+            lastLivingDexScanAt = now;
+            refreshLivingDexCache();
+        }
+        return LIVING_DEX_OWNED_CACHE.contains(speciesResId);
+    }
+
+    private static void refreshLivingDexCache() {
+        LIVING_DEX_OWNED_CACHE.clear();
+        if (ccInstanceForStorage == null || ccGetStorageMethod == null || pokemonGetSpeciesMethod == null || speciesGetResourceIdMethod == null) {
+            return;
+        }
+        try {
+            Object storage = ccGetStorageMethod.invoke(ccInstanceForStorage);
+            if (storage == null) return;
+            if (storageGetPartyMethod != null && storageGetPartyMethod.invoke(storage) instanceof Iterable<?> party) {
+                for (Object mon : party) {
+                    collectSpeciesId(mon);
+                }
+            }
+            if (storageGetPcMethod != null && pcGetBoxesMethod != null) {
+                Object pc = storageGetPcMethod.invoke(storage);
+                if (pc != null && pcGetBoxesMethod.invoke(pc) instanceof Iterable<?> boxes) {
+                    for (Object box : boxes) {
+                        if (box instanceof Iterable<?> slots) {
+                            for (Object mon : slots) {
+                                collectSpeciesId(mon);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void collectSpeciesId(Object mon) {
+        if (mon == null) return;
+        try {
+            Object sp = pokemonGetSpeciesMethod.invoke(mon);
+            if (sp != null && speciesGetResourceIdMethod.invoke(sp) instanceof Identifier id) {
+                LIVING_DEX_OWNED_CACHE.add(id);
+            }
         } catch (Throwable ignored) {
         }
     }

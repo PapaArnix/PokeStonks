@@ -249,6 +249,9 @@ public final class PokeStonksMinimapRenderer {
                     } else if (mapCfg.highlightUncaughtPokedex && ent.uncaught()) {
                         appendFilledCircle(bgBuf, mat, ex, ey, 6.8f, 0xBB062B38, 24);
                         appendCircleRingAsTriangles(bgBuf, mat, ex, ey, 6.3f, 7.2f, 0xFF22D3EE, 24);
+                    } else if (mapCfg.highlightLivingDex && ent.livingDexMissing()) {
+                        appendFilledCircle(bgBuf, mat, ex, ey, 6.8f, 0xBB052E16, 24);
+                        appendCircleRingAsTriangles(bgBuf, mat, ex, ey, 6.3f, 7.2f, 0xFF22C55E, 24);
                     } else {
                         appendFilledCircle(bgBuf, mat, ex, ey, 6.2f, 0x99061326, 24);
                         appendCircleRingAsTriangles(bgBuf, mat, ex, ey, 5.7f, 6.5f, 0xAA64748B, 24);
@@ -311,6 +314,8 @@ public final class PokeStonksMinimapRenderer {
                     drawScaledText(context, tr, "!", ex + 4.2f, ey - 8.0f, 0.65f, 0xFFFB923C, true);
                 } else if (mapCfg.highlightUncaughtPokedex && ent.uncaught()) {
                     drawScaledText(context, tr, "+", ex + 3.8f, ey - 7.8f, 0.65f, 0xFF22D3EE, true);
+                } else if (mapCfg.highlightLivingDex && ent.livingDexMissing()) {
+                    drawScaledText(context, tr, "+", ex + 3.8f, ey - 7.8f, 0.65f, 0xFF22C55E, true);
                 }
             }
             VIS_ENTITIES.clear();

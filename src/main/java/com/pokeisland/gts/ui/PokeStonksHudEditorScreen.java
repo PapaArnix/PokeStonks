@@ -88,7 +88,7 @@ public class PokeStonksHudEditorScreen extends Screen {
         for (HudType t : HudType.values()) {
             if (t.combatOnly == combat) count++;
         }
-        return combat ? count : (count + 2);
+        return combat ? count : (count + 3);
     }
 
     private int getExpandedPanelHeight() {
@@ -324,6 +324,17 @@ public class PokeStonksHudEditorScreen extends Screen {
                 PokeStonksInGameHud.drawScaledText(context, this.textRenderer, "Prix GTS dans le Lore",
                         panelX + 12, rowY + 3.0f, 0.88f, cfg.showPriceInItemLore ? COLOR_WHITE : COLOR_MUTED, true);
                 drawTogglePill(context, panelX + CTRL_W - 58, rowY + 1, 48, ROW_H - 2, cfg.showPriceInItemLore, mouseX, mouseY);
+            }
+            rowY += ROW_H + ROW_GAP;
+
+            // Ligne bonus : Thème visuel global (5 thèmes)
+            if (rowY + ROW_H >= listTop && rowY <= listBottom) {
+                PokeStonksTheme curTheme = PokeStonksTheme.current();
+                PokeStonksInGameHud.drawGtsPill(context, canvasBridge, uiCanvas,
+                        panelX + 6, rowY, CTRL_W - 12, ROW_H, 4.5f, COLOR_PILL_BG, curTheme.accent);
+                PokeStonksInGameHud.drawScaledText(context, this.textRenderer, "Thème Visuel",
+                        panelX + 12, rowY + 3.0f, 0.88f, COLOR_WHITE, true);
+                drawMiniButton(context, panelX + CTRL_W - 88, rowY + 1, 78, ROW_H - 2, curTheme.displayName, mouseX, mouseY, false);
             }
         }
 
@@ -652,6 +663,15 @@ public class PokeStonksHudEditorScreen extends Screen {
             // Ligne Prix GTS dans le Lore
             if (my >= rowY && my <= rowY + ROW_H && mx >= togX && mx <= togX + 48) {
                 cfg.showPriceInItemLore = !cfg.showPriceInItemLore;
+                GtsConfig.save();
+                return true;
+            }
+            rowY += ROW_H + ROW_GAP;
+
+            // Ligne Thème Visuel (cycle entre les 5 thèmes)
+            int themeBtnX = panelX + CTRL_W - 88;
+            if (my >= rowY && my <= rowY + ROW_H && mx >= themeBtnX && mx <= themeBtnX + 78) {
+                cfg.themeId = PokeStonksTheme.current().next().id;
                 GtsConfig.save();
                 return true;
             }

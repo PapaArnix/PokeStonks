@@ -372,6 +372,7 @@ public final class PokeStonksInGameHud {
             PokeStonksPartyTracker.syncVanillaPartyVisibility();
             PokeStonksBattleTracker.syncVanillaBattleOverlayVisibility();
             PokeStonksBattleTracker.tickAnimations();
+            PokeStonksPcSortOverlay.tick(client);
         });
 
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
@@ -402,6 +403,10 @@ public final class PokeStonksInGameHud {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen.getClass().getName().endsWith("BattleGUI")) {
                 PokeStonksBattleGuiOverlay.attach(client, screen);
+                return;
+            }
+            if (screen.getClass().getName().equals("com.cobblemon.mod.common.client.gui.pc.PCGUI")) {
+                PokeStonksPcSortOverlay.attach(client, screen);
                 return;
             }
             if (screen instanceof ChatScreen) {
@@ -591,7 +596,11 @@ public final class PokeStonksInGameHud {
 
         WaypointWorldRenderer.renderHudWaypointLabels(context, tr, screenW, screenH);
 
+        boolean inBattle = PokeStonksBattleTracker.getSnapshot(false).inBattle();
         for (HudType type : HudType.values()) {
+            if (inBattle && !type.combatOnly) {
+                continue;
+            }
             HudLayout layout = getLayout(type);
             if (!layout.enabled || !hasContent(type, false)) {
                 continue;
@@ -2096,9 +2105,12 @@ public final class PokeStonksInGameHud {
         for (int i = 0; i < count; i++) {
             BattleMonEntry mon = i < list.size() ? list.get(i) : null;
             boolean hasBoosts = mon != null && !mon.boosts().isEmpty();
-            cardsH += (hasBoosts ? 44 : 34) + (i > 0 ? 2 : 0);
+            boolean hasStats = mon != null && mon.statHp() > 0;
+            boolean hasMeta = mon != null && (!mon.abilityName().isEmpty() || !mon.heldItemName().isEmpty() || !mon.speedRange().isEmpty());
+            int h = 34 + (hasStats ? 10 : 0) + (hasMeta ? 9 : 0) + (hasBoosts ? 10 : 0);
+            cardsH += h + (i > 0 ? 2 : 0);
         }
-        return new int[]{184, 22 + cardsH};
+        return new int[]{218, 22 + cardsH};
     }
 
     private static void drawBattleSideModule(
@@ -2115,7 +2127,7 @@ public final class PokeStonksInGameHud {
             return;
         }
 
-        int panelW = 184;
+        int panelW = 218;
         int[] size = computeBattleSideSize(allySide, preview);
         int panelH = size[1];
         int headerAccent = allySide ? COLOR_GREEN : COLOR_RED_URGENT;
@@ -2148,7 +2160,9 @@ public final class PokeStonksInGameHud {
         for (int i = 0; i < count; i++) {
             BattleMonEntry mon = list.get(i);
             boolean hasBoosts = !mon.boosts().isEmpty();
-            int cardH = hasBoosts ? 44 : 34;
+            boolean hasStats = mon.statHp() > 0;
+            boolean hasMeta = !mon.abilityName().isEmpty() || !mon.heldItemName().isEmpty() || !mon.speedRange().isEmpty();
+            int cardH = 34 + (hasStats ? 10 : 0) + (hasMeta ? 9 : 0) + (hasBoosts ? 10 : 0);
 
             int cardBorder = mon.fainted() ? COLOR_RED_URGENT : (mon.shiny() ? COLOR_GOLD : (mon.wishlisted() ? 0xFFF472B6 : COLOR_PILL_BORDER));
             drawGtsPill(context, canvasBridge, uiCanvas, 4, ry, panelW - 8, cardH, 5.0f, COLOR_PILL_DARK, cardBorder);
@@ -2221,16 +2235,56 @@ public final class PokeStonksInGameHud {
             drawProgressBar(context, 26, ry + 24, Math.max(24, panelW - 36 - hw - 4), 4, mon.hpRatio(), hpCol);
             drawScaledText(context, tr, hpTxt, panelW - 8 - hw, ry + 23.0f, 0.68f, hpCol, true);
 
-            // Ligne 4 optionnelle : Boosts / Malus de stats en combat
+            int curY = ry + 32;
+
+            // Ligne 4 : Toutes les stats (PV, ATQ, DEF, SPA, SPD, VIT)
+            if (hasStats) {
+                String prefixStat = mon.statsAreBase() ? "Base " : "";
+                String statsLine = prefixStat
+                        + "PV:" + mon.statHp()
+                        + " ATQ:" + mon.statAtk()
+                        + " DEF:" + mon.statDef()
+                        + " SPA:" + mon.statSpa()
+                        + " SPD:" + mon.statSpd()
+                        + " VIT:" + mon.statSpe();
+                drawScaledText(context, tr, truncate(tr, statsLine, panelW - 14),
+                        8, curY + 1.0f, 0.62f, mon.statsAreBase() ? COLOR_SUBTEXT : COLOR_WHITE, true);
+                curY += 10;
+            }
+
+            // Ligne 5 : Talent / Nature / Objet (allié) ou Vitesse estimée (adversaire)
+            if (hasMeta) {
+                StringBuilder meta = new StringBuilder();
+                if (!mon.abilityName().isEmpty()) {
+                    meta.append("Talent: ").append(mon.abilityName());
+                }
+                if (!mon.natureName().isEmpty()) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append(mon.natureName());
+                }
+                if (!mon.heldItemName().isEmpty()) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append("Objet: ").append(mon.heldItemName());
+                }
+                if (!mon.speedRange().isEmpty()) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append("Vit.est: ").append(mon.speedRange());
+                }
+                drawScaledText(context, tr, truncate(tr, meta.toString(), panelW - 14),
+                        8, curY + 0.5f, 0.60f, COLOR_GOLD, true);
+                curY += 9;
+            }
+
+            // Ligne 6 optionnelle : Boosts / Malus de stats en combat
             if (hasBoosts) {
-                int bx = 26;
+                int bx = 8;
                 for (StatBoostBadge b : mon.boosts()) {
                     int bCol = b.stage() > 0 ? COLOR_GREEN : COLOR_RED_URGENT;
                     int bw = Math.round(tr.getWidth(b.label()) * 0.56f) + 5;
                     if (bx + bw > panelW - 8) break;
-                    context.fill(bx, ry + 32, bx + bw, ry + 39, 0xCC061326);
-                    drawRectBorder(context, bx, ry + 32, bw, 7, bCol);
-                    drawScaledText(context, tr, b.label(), bx + 2.5f, ry + 33.2f, 0.56f, bCol, true);
+                    context.fill(bx, curY, bx + bw, curY + 7, 0xCC061326);
+                    drawRectBorder(context, bx, curY, bw, 7, bCol);
+                    drawScaledText(context, tr, b.label(), bx + 2.5f, curY + 1.2f, 0.56f, bCol, true);
                     bx += bw + 2;
                 }
             }
@@ -2328,13 +2382,15 @@ public final class PokeStonksInGameHud {
             int h,
             float radius
     ) {
+        PokeStonksTheme theme = PokeStonksTheme.current();
+        float r = Math.max(2.0f, radius * theme.radiusScale);
         if (uiCanvas != null) {
-            bridge.drawPanel(uiCanvas, x, y, w, h, radius, COLOR_OUTER_TOP, COLOR_OUTER_BOTTOM);
-            bridge.drawPanel(uiCanvas, x + 2f, y + 2f, w - 4f, h - 4f, Math.max(4f, radius - 2f), COLOR_INNER_TOP, COLOR_INNER_BOTTOM);
+            bridge.drawPanel(uiCanvas, x, y, w, h, r, theme.outerTop, theme.outerBottom);
+            bridge.drawPanel(uiCanvas, x + 2f, y + 2f, w - 4f, h - 4f, Math.max(2f, r - 2f), theme.innerTop, theme.innerBottom);
             bridge.flush(uiCanvas);
         } else {
-            context.fill(x, y, x + w, y + h, COLOR_INNER_BOTTOM);
-            drawRectBorder(context, x, y, w, h, COLOR_OUTER_TOP);
+            context.fill(x, y, x + w, y + h, theme.innerBottom);
+            drawRectBorder(context, x, y, w, h, theme.outerTop);
         }
     }
 
@@ -2350,13 +2406,17 @@ public final class PokeStonksInGameHud {
             int bgColor,
             int borderColor
     ) {
+        PokeStonksTheme theme = PokeStonksTheme.current();
+        float r = Math.max(2.0f, radius * theme.radiusScale);
+        int bg = theme.remapColor(bgColor);
+        int border = theme.remapColor(borderColor);
         if (uiCanvas != null) {
-            bridge.drawPanel(uiCanvas, x, y, w, h, radius, bgColor, bgColor);
-            bridge.drawBorder(uiCanvas, x, y, w, h, radius, 1.2f, borderColor);
+            bridge.drawPanel(uiCanvas, x, y, w, h, r, bg, bg);
+            bridge.drawBorder(uiCanvas, x, y, w, h, r, 1.2f, border);
             bridge.flush(uiCanvas);
         } else {
-            context.fill(x, y, x + w, y + h, bgColor);
-            drawRectBorder(context, x, y, w, h, borderColor);
+            context.fill(x, y, x + w, y + h, bg);
+            drawRectBorder(context, x, y, w, h, border);
         }
     }
 

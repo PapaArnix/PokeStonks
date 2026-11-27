@@ -344,6 +344,10 @@ public class PokeStonksWorldMapScreen extends Screen {
                         PokeStonksMinimapRenderer.appendFilledCircle(bgBuf, mat, sx, sy, bgR + 2.4f, 0x5522D3EE, 24);
                         PokeStonksMinimapRenderer.appendFilledCircle(bgBuf, mat, sx, sy, bgR, 0xCC062B38, 24);
                         PokeStonksMinimapRenderer.appendCircleRingAsTriangles(bgBuf, mat, sx, sy, bgR - 0.7f, bgR + 0.8f, 0xFF22D3EE, 24);
+                    } else if (mapCfg.highlightLivingDex && ent.livingDexMissing()) {
+                        PokeStonksMinimapRenderer.appendFilledCircle(bgBuf, mat, sx, sy, bgR + 2.4f, 0x5522C55E, 24);
+                        PokeStonksMinimapRenderer.appendFilledCircle(bgBuf, mat, sx, sy, bgR, 0xCC052E16, 24);
+                        PokeStonksMinimapRenderer.appendCircleRingAsTriangles(bgBuf, mat, sx, sy, bgR - 0.7f, bgR + 0.8f, 0xFF22C55E, 24);
                     } else {
                         PokeStonksMinimapRenderer.appendFilledCircle(bgBuf, mat, sx, sy, bgR, 0x99061326, 24);
                         PokeStonksMinimapRenderer.appendCircleRingAsTriangles(bgBuf, mat, sx, sy, bgR - 0.7f, bgR + 0.5f, 0xAA64748B, 24);
@@ -448,6 +452,14 @@ public class PokeStonksWorldMapScreen extends Screen {
                             context.fill(isx - tw / 2 - 2, ly, isx + tw / 2 + 2, ly + 9, 0xDD04202B);
                             drawRectBorder(context, isx - tw / 2 - 2, ly, tw + 4, 9, 0xFF22D3EE);
                             drawScaledText(context, this.textRenderer, tag, sx - tw / 2.0f, ly + 1.5f, 0.65f, 0xFF22D3EE, true);
+                        } else if (mapCfg.highlightLivingDex && ent.livingDexMissing() && zoom >= 0.75f) {
+                            drawScaledText(context, this.textRenderer, "+", sx + bgR - 2.0f, sy - bgR - 3.0f, 0.75f, 0xFF22C55E, true);
+                            String tag = "✚ LIVING";
+                            int tw = Math.round(this.textRenderer.getWidth(tag) * 0.65f);
+                            int ly = isy + iBgR + 2;
+                            context.fill(isx - tw / 2 - 2, ly, isx + tw / 2 + 2, ly + 9, 0xDD052E16);
+                            drawRectBorder(context, isx - tw / 2 - 2, ly, tw + 4, 9, 0xFF22C55E);
+                            drawScaledText(context, this.textRenderer, tag, sx - tw / 2.0f, ly + 1.5f, 0.65f, 0xFF22C55E, true);
                         }
                     }
                 } else if (ent.kind() == EntityKind.PLAYER) {
@@ -882,6 +894,7 @@ public class PokeStonksWorldMapScreen extends Screen {
         ry += 15;
 
         ry = drawOptionRow(context, "opt:UNCAUGHT", dx, ry, dw, "Pokédex manquant", mapCfg.highlightUncaughtPokedex ? "ON" : "OFF", mapCfg.highlightUncaughtPokedex, mx, my);
+        ry = drawOptionRow(context, "opt:LIVING_DEX", dx, ry, dw, "Living Dex (Vert)", mapCfg.highlightLivingDex ? "ON" : "OFF", mapCfg.highlightLivingDex, mx, my);
         ry = drawOptionRow(context, "opt:POKELABELS", dx, ry, dw, "Labels Shiny/Légend.", mapCfg.showSpecialPokemonLabels ? "ON" : "OFF", mapCfg.showSpecialPokemonLabels, mx, my);
         ry = drawOptionRow(context, "opt:RAIDS", dx, ry, dw, "Cristaux de Raid", mapCfg.showRaidCrystals ? "ON" : "OFF", mapCfg.showRaidCrystals, mx, my);
         boolean anyAlert = mapCfg.alertShiny || mapCfg.alertLegendary || mapCfg.alertHunt || mapCfg.alertWishlist;
@@ -1958,6 +1971,7 @@ public class PokeStonksWorldMapScreen extends Screen {
             }
             case "opt:BEACONS" -> { mapCfg.showWaypointBeacons = !mapCfg.showWaypointBeacons; GtsConfig.save(); }
             case "opt:UNCAUGHT" -> { mapCfg.highlightUncaughtPokedex = !mapCfg.highlightUncaughtPokedex; GtsConfig.save(); }
+            case "opt:LIVING_DEX" -> { mapCfg.highlightLivingDex = !mapCfg.highlightLivingDex; GtsConfig.save(); }
             case "opt:POKELABELS" -> { mapCfg.showSpecialPokemonLabels = !mapCfg.showSpecialPokemonLabels; GtsConfig.save(); }
             case "opt:RAIDS" -> { mapCfg.showRaidCrystals = !mapCfg.showRaidCrystals; GtsConfig.save(); }
             case "opt:ALERTS" -> {
