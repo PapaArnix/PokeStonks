@@ -42,7 +42,7 @@ public class GtsConfig {
     public boolean replaceDefaultPokeIslandHuds = true;
 
     /** Masque les HUDs hors-combat pendant un duel pour éviter tout chevauchement. */
-    public boolean hideNonCombatHudsInBattle = false;
+    public boolean hideNonCombatHudsInBattle = true;
 
     /** Ancre horaire (epoch ms) du check de spawn légendaire synchronisée via /legendaire (comme dans PokeHUD). */
     public long legendCheckAnchor = 0L;

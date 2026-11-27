@@ -71,13 +71,15 @@ public final class PokeStonksBattleGuiOverlay {
     private static Method typeGetDisplayNameMethod;
     private static Method typeGetHueMethod;
     private static Method moveGetMoveSetMethod;
-    private static Method moveMousePrimaryClickedMethod;
+    private static Method moveGetBaseTilesMethod;
+    private static Method moveSetMoveTilesMethod;
     private static Method movesetGetCanTeraMethod;
     private static Field gimmickTextureField;
-    private static Method gimmickGetXMethod;
-    private static Method gimmickGetYMethod;
     private static Method gimmickGetToggledMethod;
+    private static Method gimmickSetToggledMethod;
     private static Method gimmickToggleMethod;
+    private static Method gimmickGetTilesMethod;
+    private static Field battleGuiMessagePaneField;
 
     // Switch
     private static Class<?> switchSelectionClass;
@@ -167,6 +169,15 @@ public final class PokeStonksBattleGuiOverlay {
             }
             if (hideLog && screenChildrenField != null && screenChildrenField.get(screen) instanceof List<?> children) {
                 children.removeIf(c -> c != null && c.getClass().getName().endsWith("BattleMessagePane"));
+            }
+            if (hideLog && battleGuiMessagePaneField != null) {
+                Object pane = battleGuiMessagePaneField.get(screen);
+                if (pane != null) {
+                    try {
+                        pane.getClass().getMethod("setY", int.class).invoke(pane, -10000);
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -490,19 +501,23 @@ public final class PokeStonksBattleGuiOverlay {
                         drawScaledText(context, tr, txt, gx + (gw - tw) / 2.0f, gy + 4.5f, 0.70f,
                                 toggled ? COLOR_GOLD : gAccent, true);
 
-                        if (moveMousePrimaryClickedMethod != null && gimmickGetXMethod != null && gimmickGetYMethod != null) {
+                        if (gimmickToggleMethod != null) {
                             addScaledHit(ox, oy, scale, gx, gy, gw, 16, () -> {
                                 try {
-                                    float gbx = ((Number) gimmickGetXMethod.invoke(gb)).floatValue();
-                                    float gby = ((Number) gimmickGetYMethod.invoke(gb)).floatValue();
-                                    moveMousePrimaryClickedMethod.invoke(selection, (double) (gbx + 2.0f), (double) (gby + 2.0f));
-                                } catch (Throwable ignored) {
-                                }
-                            });
-                        } else if (gimmickToggleMethod != null) {
-                            addScaledHit(ox, oy, scale, gx, gy, gw, 16, () -> {
-                                try {
-                                    gimmickToggleMethod.invoke(gb);
+                                    for (Object other : gimmicks) {
+                                        if (other != null && other != gb && gimmickSetToggledMethod != null) {
+                                            gimmickSetToggledMethod.invoke(other, false);
+                                        }
+                                    }
+                                    boolean nowToggled = Boolean.TRUE.equals(gimmickToggleMethod.invoke(gb));
+                                    if (moveSetMoveTilesMethod != null) {
+                                        Object newTiles = nowToggled
+                                                ? (gimmickGetTilesMethod != null ? gimmickGetTilesMethod.invoke(gb) : null)
+                                                : (moveGetBaseTilesMethod != null ? moveGetBaseTilesMethod.invoke(selection) : null);
+                                        if (newTiles != null) {
+                                            moveSetMoveTilesMethod.invoke(selection, newTiles);
+                                        }
+                                    }
                                 } catch (Throwable ignored) {
                                 }
                             });
@@ -715,6 +730,11 @@ public final class PokeStonksBattleGuiOverlay {
             Class<?> guiClass = Class.forName("com.cobblemon.mod.common.client.gui.battle.BattleGUI");
             getCurrentActionSelectionMethod = guiClass.getMethod("getCurrentActionSelection");
             getActorMethod = guiClass.getMethod("getActor");
+            try {
+                battleGuiMessagePaneField = guiClass.getDeclaredField("messagePane");
+                battleGuiMessagePaneField.setAccessible(true);
+            } catch (Throwable ignored) {
+            }
 
             Class<?> actionSelClass = Class.forName("com.cobblemon.mod.common.client.gui.battle.subscreen.BattleActionSelection");
             getRequestMethod = actionSelClass.getMethod("getRequest");
@@ -734,7 +754,8 @@ public final class PokeStonksBattleGuiOverlay {
             moveGetMoveTilesMethod = moveSelectionClass.getMethod("getMoveTiles");
             moveGetGimmickButtonsMethod = moveSelectionClass.getMethod("getGimmickButtons");
             moveGetMoveSetMethod = moveSelectionClass.getMethod("getMoveSet");
-            moveMousePrimaryClickedMethod = moveSelectionClass.getMethod("mousePrimaryClicked", double.class, double.class);
+            moveGetBaseTilesMethod = moveSelectionClass.getMethod("getBaseTiles");
+            moveSetMoveTilesMethod = moveSelectionClass.getMethod("setMoveTiles", List.class);
 
             Class<?> movesetClass = Class.forName("com.cobblemon.mod.common.battles.ShowdownMoveset");
             movesetGetCanTeraMethod = movesetClass.getMethod("getCanTerastallize");
@@ -762,10 +783,10 @@ public final class PokeStonksBattleGuiOverlay {
 
             try {
                 Class<?> gbClass = Class.forName("com.cobblemon.mod.common.client.gui.battle.subscreen.BattleGimmickButton");
-                gimmickGetXMethod = gbClass.getMethod("getX");
-                gimmickGetYMethod = gbClass.getMethod("getY");
                 gimmickGetToggledMethod = gbClass.getMethod("getToggled");
+                gimmickSetToggledMethod = gbClass.getMethod("setToggled", boolean.class);
                 gimmickToggleMethod = gbClass.getMethod("toggle");
+                gimmickGetTilesMethod = gbClass.getMethod("getTiles");
                 gimmickTextureField = gbClass.getDeclaredField("texture");
                 gimmickTextureField.setAccessible(true);
             } catch (Throwable ignored) {
