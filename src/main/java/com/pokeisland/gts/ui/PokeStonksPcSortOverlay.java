@@ -2,6 +2,7 @@ package com.pokeisland.gts.ui;
 
 import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -9,6 +10,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
+import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -51,10 +53,16 @@ public final class PokeStonksPcSortOverlay {
     }
 
     private record SortTarget(Object pokemon, UUID uuid, int box, int slot) {}
+    private record SearchHit(Object pokemon, String name, int level, boolean shiny, int box, int slot) {}
 
     private static SortCriterion criterion = SortCriterion.POKEDEX;
     private static boolean ascending = true;
     private static boolean entirePc = false;
+
+    private static String searchQuery = "";
+    private static boolean searchFocused = false;
+    private static final List<SearchHit> searchResults = new ArrayList<>();
+    private static int searchScroll = 0;
 
     private static Screen activePcScreen = null;
     private static Object activePc = null;
@@ -71,7 +79,11 @@ public final class PokeStonksPcSortOverlay {
     private static boolean reflectionChecked = false;
     private static Method pcguiGetPcMethod;
     private static Method pcguiGetStorageMethod;
+    private static Method pcguiSetPreviewMethod;
     private static Method storageGetBoxMethod;
+    private static Method storageSetBoxMethod;
+    private static Method storageSetupSlotsMethod;
+    private static Method storageSetSelectedPosMethod;
     private static Method pcGetBoxesMethod;
     private static Method pcGetMethod;
     private static Method pcGetPositionMethod;
@@ -109,6 +121,8 @@ public final class PokeStonksPcSortOverlay {
         }
         desiredOrder = null;
         statusMsg = "";
+        searchFocused = false;
+        refreshSearchResults();
 
         ScreenEvents.afterRender(pcScreen).register((scr, context, mouseX, mouseY, delta) ->
                 renderPanel(client, scr, context, mouseX, mouseY));
@@ -116,11 +130,27 @@ public final class PokeStonksPcSortOverlay {
         ScreenMouseEvents.allowMouseClick(pcScreen).register((scr, mouseX, mouseY, button) ->
                 handleMouseClick(client, scr, (int) mouseX, (int) mouseY, button));
 
+        ScreenMouseEvents.allowMouseScroll(pcScreen).register((scr, mouseX, mouseY, horiz, vert) -> {
+            int[] r = getPanelRect(scr);
+            if (mouseX >= r[0] && mouseX <= r[0] + r[2] && mouseY >= r[1] && mouseY <= r[1] + r[3]) {
+                if (!searchResults.isEmpty() && vert != 0) {
+                    int maxScroll = Math.max(0, searchResults.size() - 5);
+                    searchScroll = Math.max(0, Math.min(maxScroll, searchScroll + (vert < 0 ? 1 : -1)));
+                }
+                return false;
+            }
+            return true;
+        });
+
+        ScreenKeyboardEvents.allowKeyPress(pcScreen).register((scr, key, scancode, modifiers) ->
+                handleKeyPress(client, key, scancode, modifiers));
+
         ScreenEvents.remove(pcScreen).register(scr -> {
             if (activePcScreen == scr) {
                 desiredOrder = null;
                 activePcScreen = null;
                 activePc = null;
+                searchFocused = false;
             }
         });
     }
@@ -195,11 +225,12 @@ public final class PokeStonksPcSortOverlay {
     }
 
     private static int[] getPanelRect(Screen scr) {
-        int pw = 128;
-        int ph = 114;
+        int pw = 136;
+        int visibleRes = searchQuery.isBlank() ? 0 : Math.min(5, Math.max(1, searchResults.size()));
+        int ph = 134 + (visibleRes > 0 ? (visibleRes * 14 + 4) : 0);
         int pcLeft = (scr.width - 349) / 2;
         int px = Math.max(4, pcLeft - pw - 6);
-        int py = Math.max(6, (scr.height - ph) / 2 - 20);
+        int py = Math.max(6, (scr.height - ph) / 2 - 10);
         return new int[]{px, py, pw, ph};
     }
 
@@ -214,7 +245,7 @@ public final class PokeStonksPcSortOverlay {
 
         drawGtsWindowPanel(context, bridge, uiCanvas, px, py, pw, ph, 8.0f);
         drawGtsPill(context, bridge, uiCanvas, px + 4, py + 4, pw - 8, 14, 4.5f, COLOR_PILL_DARK, theme.accent);
-        drawScaledText(context, tr, "⇅ TRI DU PC", px + 9, py + 8, 0.80f, theme.accent, true);
+        drawScaledText(context, tr, "⇅ TRI & RECHERCHE PC", px + 8, py + 8, 0.76f, theme.accent, true);
 
         // Critère
         drawSortBtn(context, tr, px + 6, py + 22, pw - 12, 15, "Critère: " + criterion.label, mouseX, mouseY, false);
@@ -228,14 +259,62 @@ public final class PokeStonksPcSortOverlay {
         String actionLbl = sorting ? "✕ Annuler (" + completedSteps + ")" : "⇅ Lancer le tri";
         drawSortBtn(context, tr, px + 6, py + 77, pw - 12, 17, actionLbl, mouseX, mouseY, !sorting);
 
-        // Statut
+        // Statut tri
         if (sorting && totalSteps > 0) {
             float prog = Math.min(1.0f, (float) completedSteps / Math.max(1, totalSteps));
-            drawProgressBar(context, px + 6, py + 98, pw - 12, 4, prog, COLOR_GREEN);
+            drawProgressBar(context, px + 6, py + 97, pw - 12, 4, prog, COLOR_GREEN);
         } else if (!statusMsg.isEmpty() && (System.currentTimeMillis() - statusAt) < 5000L) {
-            drawScaledText(context, tr, truncate(tr, statusMsg, pw - 12), px + 6, py + 98, 0.70f, statusColor, true);
+            drawScaledText(context, tr, truncate(tr, statusMsg, pw - 12), px + 6, py + 96, 0.68f, statusColor, true);
         } else {
-            drawScaledText(context, tr, "Tri sécurisé anti-spam", px + 6, py + 98, 0.68f, theme.subtext, true);
+            drawScaledText(context, tr, "Tri sécurisé anti-spam", px + 6, py + 96, 0.66f, theme.subtext, true);
+        }
+
+        // Barre de recherche PC
+        int sbX = px + 6;
+        int sbY = py + 110;
+        int sbW = pw - 12;
+        int sbH = 16;
+        int sbBorder = searchFocused ? theme.accent : theme.pillBorder;
+        context.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xEE061936);
+        drawRectBorder(context, sbX, sbY, sbW, sbH, sbBorder);
+
+        if (searchQuery.isEmpty() && !searchFocused) {
+            drawScaledText(context, tr, "🔍 Nom, type, shiny...", sbX + 4, sbY + 5, 0.70f, theme.muted, false);
+        } else {
+            String cursor = (searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) ? "_" : "";
+            String vis = searchQuery + cursor;
+            while (Math.round(tr.getWidth(vis) * 0.72f) > sbW - 18 && vis.length() > 1) {
+                vis = vis.substring(1);
+            }
+            drawScaledText(context, tr, vis, sbX + 4, sbY + 5, 0.72f, COLOR_WHITE, false);
+            if (!searchQuery.isEmpty()) {
+                drawScaledText(context, tr, "✕", sbX + sbW - 10, sbY + 5, 0.72f, COLOR_RED_URGENT, false);
+            }
+        }
+
+        // Résultats de recherche
+        if (!searchQuery.isBlank()) {
+            int resY = sbY + sbH + 4;
+            if (searchResults.isEmpty()) {
+                drawScaledText(context, tr, "Aucun Pokémon trouvé.", sbX + 2, resY + 2, 0.70f, COLOR_MUTED, true);
+            } else {
+                int maxVis = Math.min(5, searchResults.size() - searchScroll);
+                for (int i = 0; i < maxVis; i++) {
+                    SearchHit hit = searchResults.get(searchScroll + i);
+                    int ry = resY + i * 14;
+                    boolean hov = mouseX >= sbX && mouseX < sbX + sbW && mouseY >= ry && mouseY < ry + 13;
+                    context.fill(sbX, ry, sbX + sbW, ry + 13, hov ? 0xFF1760B8 : theme.pillDark);
+                    drawRectBorder(context, sbX, ry, sbW, 13, hov ? theme.accent : theme.pillBorder);
+
+                    String boxTag = "B" + (hit.box() + 1) + "·" + (hit.slot() + 1);
+                    int btw = Math.round(tr.getWidth(boxTag) * 0.64f);
+                    drawScaledText(context, tr, boxTag, sbX + sbW - 3 - btw, ry + 3.5f, 0.64f, theme.accent, true);
+
+                    String lbl = (hit.shiny() ? "✦ " : "") + hit.name() + " " + hit.level();
+                    drawScaledText(context, tr, truncate(tr, lbl, sbW - btw - 8), sbX + 3, ry + 3.5f, 0.68f,
+                            hit.shiny() ? COLOR_GOLD : COLOR_WHITE, true);
+                }
+            }
         }
     }
 
@@ -256,11 +335,37 @@ public final class PokeStonksPcSortOverlay {
         int[] r = getPanelRect(scr);
         int px = r[0], py = r[1], pw = r[2], ph = r[3];
         if (mx < px || mx > px + pw || my < py || my > py + ph) {
+            searchFocused = false;
             return true;
         }
         if (button != 0) {
             return false;
         }
+        int sbX = px + 6;
+        int sbY = py + 110;
+        int sbW = pw - 12;
+        if (mx >= sbX && mx <= sbX + sbW && my >= sbY && my <= sbY + 16) {
+            if (!searchQuery.isEmpty() && mx >= sbX + sbW - 14) {
+                searchQuery = "";
+                refreshSearchResults();
+            }
+            searchFocused = true;
+            return false;
+        }
+        searchFocused = false;
+
+        if (!searchQuery.isBlank() && !searchResults.isEmpty()) {
+            int resY = sbY + 20;
+            int maxVis = Math.min(5, searchResults.size() - searchScroll);
+            for (int i = 0; i < maxVis; i++) {
+                int ry = resY + i * 14;
+                if (mx >= sbX && mx <= sbX + sbW && my >= ry && my <= ry + 13) {
+                    jumpToResult(scr, searchResults.get(searchScroll + i));
+                    return false;
+                }
+            }
+        }
+
         if (mx >= px + 6 && mx <= px + pw - 6) {
             if (my >= py + 22 && my <= py + 37 && desiredOrder == null) {
                 criterion = criterion.next();
@@ -284,6 +389,120 @@ public final class PokeStonksPcSortOverlay {
             }
         }
         return false;
+    }
+
+    private static boolean handleKeyPress(MinecraftClient client, int key, int scancode, int modifiers) {
+        if (!searchFocused) {
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+            searchFocused = false;
+            return false;
+        }
+        if (key == GLFW.GLFW_KEY_BACKSPACE) {
+            if (!searchQuery.isEmpty()) {
+                if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
+                    searchQuery = "";
+                } else {
+                    searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+                }
+                refreshSearchResults();
+            }
+            return false;
+        }
+        if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0 && key == GLFW.GLFW_KEY_V) {
+            if (client.keyboard != null) {
+                String clip = client.keyboard.getClipboard();
+                if (clip != null && !clip.isEmpty()) {
+                    searchQuery = (searchQuery + clip.trim());
+                    if (searchQuery.length() > 36) searchQuery = searchQuery.substring(0, 36);
+                    refreshSearchResults();
+                }
+            }
+            return false;
+        }
+        if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0 && key == GLFW.GLFW_KEY_A) {
+            searchQuery = "";
+            refreshSearchResults();
+            return false;
+        }
+        if (key == GLFW.GLFW_KEY_SPACE) {
+            if (searchQuery.length() < 36) {
+                searchQuery += " ";
+                refreshSearchResults();
+            }
+            return false;
+        }
+        String mapped = GLFW.glfwGetKeyName(key, scancode);
+        if (mapped != null && mapped.length() == 1 && searchQuery.length() < 36) {
+            searchQuery += mapped;
+            refreshSearchResults();
+        }
+        return false;
+    }
+
+    private static void refreshSearchResults() {
+        searchResults.clear();
+        searchScroll = 0;
+        if (activePc == null || pcGetBoxesMethod == null || searchQuery.isBlank()) {
+            return;
+        }
+        String[] terms = searchQuery.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        try {
+            Object boxesObj = pcGetBoxesMethod.invoke(activePc);
+            if (!(boxesObj instanceof List<?> boxes)) return;
+            for (int b = 0; b < boxes.size(); b++) {
+                Object box = boxes.get(b);
+                if (!(box instanceof Iterable<?> it)) continue;
+                int slotIdx = 0;
+                for (Object mon : it) {
+                    if (mon != null && matchesSearch(mon, terms)) {
+                        searchResults.add(new SearchHit(mon, readName(mon), readLevel(mon), readShiny(mon), b, slotIdx));
+                    }
+                    slotIdx++;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean matchesSearch(Object mon, String[] terms) {
+        String name = readName(mon).toLowerCase(Locale.ROOT);
+        String type = readPrimaryType(mon);
+        boolean shiny = readShiny(mon);
+        boolean leg = readLegendary(mon);
+        int ivs = readTotalIv(mon);
+        for (String t : terms) {
+            if (t.isEmpty()) continue;
+            if ("shiny".equals(t) || "chromatique".equals(t)) {
+                if (!shiny) return false;
+            } else if ("leg".equals(t) || "legendaire".equals(t) || "légendaire".equals(t)) {
+                if (!leg) return false;
+            } else if ("6iv".equals(t) || "parfait".equals(t)) {
+                if (ivs < 186) return false;
+            } else {
+                if (!name.contains(t) && !type.contains(t)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static void jumpToResult(Screen pcScreen, SearchHit hit) {
+        try {
+            Object storage = pcguiGetStorageMethod != null ? pcguiGetStorageMethod.invoke(pcScreen) : null;
+            if (storage != null) {
+                if (storageSetBoxMethod != null) storageSetBoxMethod.invoke(storage, hit.box());
+                if (storageSetupSlotsMethod != null) storageSetupSlotsMethod.invoke(storage);
+                if (storageSetSelectedPosMethod != null && pcPositionCtor != null) {
+                    storageSetSelectedPosMethod.invoke(storage, pcPositionCtor.newInstance(hit.box(), hit.slot()));
+                }
+            }
+            if (pcguiSetPreviewMethod != null) {
+                pcguiSetPreviewMethod.invoke(pcScreen, hit.pokemon(), false);
+            }
+            setStatus("→ Boîte " + (hit.box() + 1) + " · Slot " + (hit.slot() + 1), COLOR_GREEN);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static int themeAccent() {
@@ -497,6 +716,10 @@ public final class PokeStonksPcSortOverlay {
 
             Class<?> storageWidgetClass = Class.forName("com.cobblemon.mod.common.client.gui.pc.StorageWidget");
             storageGetBoxMethod = storageWidgetClass.getMethod("getBox");
+            storageSetBoxMethod = storageWidgetClass.getMethod("setBox", int.class);
+            storageSetupSlotsMethod = storageWidgetClass.getMethod("setupStorageSlots");
+            Class<?> storePosClass = Class.forName("com.cobblemon.mod.common.api.storage.StorePosition");
+            storageSetSelectedPosMethod = storageWidgetClass.getMethod("setSelectedPosition", storePosClass);
 
             Class<?> clientPcClass = Class.forName("com.cobblemon.mod.common.client.storage.ClientPC");
             pcGetBoxesMethod = clientPcClass.getMethod("getBoxes");
@@ -509,6 +732,7 @@ public final class PokeStonksPcSortOverlay {
 
             Class<?> pokeClass = Class.forName("com.cobblemon.mod.common.pokemon.Pokemon");
             pcGetPositionMethod = clientPcClass.getMethod("getPosition", pokeClass);
+            pcguiSetPreviewMethod = pcguiClass.getMethod("setPreviewPokemon", pokeClass, boolean.class);
 
             Class<?> movePktClass = Class.forName("com.cobblemon.mod.common.net.messages.server.storage.pc.MovePCPokemonPacket");
             movePacketCtor = movePktClass.getConstructor(UUID.class, pcPosClass, pcPosClass);
