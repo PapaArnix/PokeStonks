@@ -14,6 +14,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -106,6 +107,7 @@ public final class PokeStonksPcSortOverlay {
     private static Method ivsIteratorMethod;
     private static Method pokeGetDisplayNameMethod;
     private static Method speciesGetDexMethod;
+    private static Method speciesGetTranslatedNameMethod;
     private static Method speciesGetPrimaryTypeMethod;
     private static Method typeGetNameMethod;
 
@@ -437,8 +439,17 @@ public final class PokeStonksPcSortOverlay {
         if (mapped != null && mapped.length() == 1 && searchQuery.length() < 36) {
             searchQuery += mapped;
             refreshSearchResults();
+        } else if (key >= GLFW.GLFW_KEY_KP_0 && key <= GLFW.GLFW_KEY_KP_9 && searchQuery.length() < 36) {
+            searchQuery += (char) ('0' + (key - GLFW.GLFW_KEY_KP_0));
+            refreshSearchResults();
         }
         return false;
+    }
+
+    private static String normalizeSearch(String s) {
+        if (s == null || s.isEmpty()) return "";
+        String nfd = Normalizer.normalize(s, Normalizer.Form.NFD);
+        return nfd.replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     private static void refreshSearchResults() {
@@ -467,16 +478,17 @@ public final class PokeStonksPcSortOverlay {
     }
 
     private static boolean matchesSearch(Object mon, String[] terms) {
-        String name = readName(mon).toLowerCase(Locale.ROOT);
-        String type = readPrimaryType(mon);
+        String name = normalizeSearch(readName(mon));
+        String type = normalizeSearch(readPrimaryType(mon));
         boolean shiny = readShiny(mon);
         boolean leg = readLegendary(mon);
         int ivs = readTotalIv(mon);
-        for (String t : terms) {
+        for (String rawT : terms) {
+            String t = normalizeSearch(rawT);
             if (t.isEmpty()) continue;
             if ("shiny".equals(t) || "chromatique".equals(t)) {
                 if (!shiny) return false;
-            } else if ("leg".equals(t) || "legendaire".equals(t) || "légendaire".equals(t)) {
+            } else if ("leg".equals(t) || "legendaire".equals(t)) {
                 if (!leg) return false;
             } else if ("6iv".equals(t) || "parfait".equals(t)) {
                 if (ivs < 186) return false;
@@ -637,11 +649,18 @@ public final class PokeStonksPcSortOverlay {
 
     private static String readName(Object mon) {
         try {
-            Object txt = pokeGetDisplayNameMethod.invoke(mon);
-            if (txt != null) {
-                Method gs = txt.getClass().getMethod("getString");
-                Object s = gs.invoke(txt);
-                if (s != null) return s.toString().trim();
+            if (pokeGetDisplayNameMethod != null) {
+                Object txt = pokeGetDisplayNameMethod.invoke(mon, false);
+                if (txt instanceof net.minecraft.text.Text t) {
+                    String s = t.getString().trim();
+                    if (!s.isEmpty()) return s;
+                }
+            }
+            if (pokeGetSpeciesMethod != null && speciesGetTranslatedNameMethod != null) {
+                Object sp = pokeGetSpeciesMethod.invoke(mon);
+                if (sp != null && speciesGetTranslatedNameMethod.invoke(sp) instanceof net.minecraft.text.Text t) {
+                    return t.getString().trim();
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -750,10 +769,11 @@ public final class PokeStonksPcSortOverlay {
             pokeIsMythicalMethod = pokeClass.getMethod("isMythical");
             pokeIsUltraBeastMethod = pokeClass.getMethod("isUltraBeast");
             pokeGetIvsMethod = pokeClass.getMethod("getIvs");
-            pokeGetDisplayNameMethod = pokeClass.getMethod("getDisplayName");
+            pokeGetDisplayNameMethod = pokeClass.getMethod("getDisplayName", boolean.class);
 
             Class<?> speciesClass = Class.forName("com.cobblemon.mod.common.pokemon.Species");
             speciesGetDexMethod = speciesClass.getMethod("getNationalPokedexNumber");
+            speciesGetTranslatedNameMethod = speciesClass.getMethod("getTranslatedName");
             speciesGetPrimaryTypeMethod = speciesClass.getMethod("getPrimaryType");
 
             Class<?> typeClass = Class.forName("com.cobblemon.mod.common.api.types.ElementalType");
