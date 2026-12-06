@@ -45,21 +45,21 @@ public final class PokeStonksPmManager {
     private static final int MAX_MESSAGES_PER_PEER = 80;
     private static final Map<String, PmConversation> CONVERSATIONS = new LinkedHashMap<>();
 
-    // Formats courants de MP (Minecraft Vanilla / EssentialsX / Velocity / PokeIsland)
+    // Formats courants de MP (Minecraft Vanilla / EssentialsX / Velocity / PokeIsland "갚 » [De/À Pseudo] msg")
     private static final Pattern BRACKET_ARROW = Pattern.compile(
-            "^\\[(?:MP|MSG|PM)?\\s*([^\\]\\->]+?)\\s*(?:->|→)\\s*([^\\]]+?)\\]\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?\\[(?:MP|MSG|PM)?\\s*([^\\]\\->]+?)\\s*(?:->|→)\\s*([^\\]]+?)\\]\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PLAIN_ARROW = Pattern.compile(
-            "^(?:\\[MP\\]\\s*)?([A-Za-z0-9_]{2,20}|Moi|Vous|Me|You)\\s*(?:->|→)\\s*([A-Za-z0-9_]{2,20}|Moi|Vous|Me|You)\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?(?:\\[MP\\]\\s*)?([A-Za-z0-9_]{2,20}|Moi|Vous|Me|You)\\s*(?:->|→)\\s*([A-Za-z0-9_]{2,20}|Moi|Vous|Me|You)\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern WHISPER_FR_IN = Pattern.compile(
-            "^([A-Za-z0-9_]{2,20})\\s+(?:vous chuchote|te chuchote)\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?([A-Za-z0-9_]{2,20})\\s+(?:vous chuchote|te chuchote)\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern WHISPER_FR_OUT = Pattern.compile(
-            "^(?:Vous chuchotez [àa]|Tu chuchotes [àa])\\s+([A-Za-z0-9_]{2,20})\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?(?:Vous chuchotez [àa]|Tu chuchotes [àa])\\s+([A-Za-z0-9_]{2,20})\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern WHISPER_EN_IN = Pattern.compile(
-            "^([A-Za-z0-9_]{2,20})\\s+whispers to you:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?([A-Za-z0-9_]{2,20})\\s+whispers to you:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern WHISPER_EN_OUT = Pattern.compile(
-            "^You whisper to\\s+([A-Za-z0-9_]{2,20}):\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?You whisper to\\s+([A-Za-z0-9_]{2,20}):\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DE_A_PATTERN = Pattern.compile(
-            "^\\[(De|À|A|From|To)\\s+([A-Za-z0-9_]{2,20})\\]\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+            "^(?:.*?»\\s*)?\\[(De|À|A|From|To)\\s+([A-Za-z0-9_]{2,20})\\]\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 
     private static String lastPeer = null;
     private static String lastOutgoingEchoPeer = null;
@@ -136,15 +136,15 @@ public final class PokeStonksPmManager {
                 String target = parts[1].trim();
                 String body = parts[2].trim();
                 if (!target.isEmpty() && !body.isEmpty()) {
-                    markPendingEcho(target, body);
                     recordMessage(target, true, body, false);
+                    markPendingEcho(target, body);
                 }
             }
         } else if ((cmd.equals("r") || cmd.equals("reply")) && parts.length >= 2 && lastPeer != null) {
             String[] rParts = trimmed.split("\\s+", 2);
             if (rParts.length >= 2 && !rParts[1].isBlank()) {
-                markPendingEcho(lastPeer, rParts[1].trim());
                 recordMessage(lastPeer, true, rParts[1].trim(), false);
+                markPendingEcho(lastPeer, rParts[1].trim());
             }
         }
     }
@@ -154,8 +154,8 @@ public final class PokeStonksPmManager {
         if (peer == null || peer.isBlank() || text == null || text.isBlank()) return;
         String cleanPeer = peer.trim();
         String cleanText = text.trim();
-        markPendingEcho(cleanPeer, cleanText);
         recordMessage(cleanPeer, true, cleanText, false);
+        markPendingEcho(cleanPeer, cleanText);
         client.player.networkHandler.sendChatCommand("msg " + cleanPeer + " " + cleanText);
     }
 
