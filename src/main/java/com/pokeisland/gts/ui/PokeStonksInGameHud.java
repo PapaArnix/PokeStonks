@@ -62,6 +62,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.InputUtil;
@@ -381,6 +382,7 @@ public final class PokeStonksInGameHud {
             if (overlay) {
                 return true;
             }
+            PokeStonksPvSwitchOverlay.onSystemMessage(message.getString());
             PokeStonksQuestTracker.onSystemMessage(message);
             return PokeStonksLegendTracker.onSystemMessage(message);
         });
@@ -411,6 +413,10 @@ public final class PokeStonksInGameHud {
             }
             if (screen.getClass().getName().equals("com.cobblemon.mod.common.client.gui.pc.PCGUI")) {
                 PokeStonksPcSortOverlay.attach(client, screen);
+                return;
+            }
+            if (screen instanceof GenericContainerScreen containerScreen) {
+                PokeStonksPvSwitchOverlay.attachIfPrivateChest(client, containerScreen);
                 return;
             }
             if (screen instanceof ChatScreen) {
