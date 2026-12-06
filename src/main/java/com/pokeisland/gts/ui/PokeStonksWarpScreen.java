@@ -53,8 +53,8 @@ public class PokeStonksWarpScreen extends Screen {
         this.discoveryApplied = false;
         this.hiddenCmdField = new TextFieldWidget(this.textRenderer, 0, -50, 200, 14, Text.literal(""));
         this.hiddenCmdField.setMaxLength(128);
-        this.hiddenCmdField.setText("/warp ");
-        this.hiddenCmdField.setCursor(6, false);
+        this.hiddenCmdField.setText("/is warp ");
+        this.hiddenCmdField.setCursor(9, false);
 
         this.warpSuggestor = new ChatInputSuggestor(
                 this.client, this, this.hiddenCmdField, this.textRenderer,

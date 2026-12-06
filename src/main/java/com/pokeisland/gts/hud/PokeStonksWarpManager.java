@@ -197,12 +197,12 @@ public final class PokeStonksWarpManager {
         entry.useCount++;
         entry.lastUsedMs = System.currentTimeMillis();
         save();
-        client.player.networkHandler.sendChatCommand("warp " + cleanName);
+        client.player.networkHandler.sendChatCommand("is warp " + cleanName);
     }
 
     public static void requestServerWarpList(MinecraftClient client) {
         if (client != null && client.player != null && client.player.networkHandler != null) {
-            client.player.networkHandler.sendChatCommand("warps");
+            client.player.networkHandler.sendChatCommand("is warps");
         }
     }
 
@@ -210,17 +210,21 @@ public final class PokeStonksWarpManager {
         if (command == null || command.isBlank()) return;
         String trimmed = command.startsWith("/") ? command.substring(1).trim() : command.trim();
         String[] parts = trimmed.split("\\s+");
-        if (parts.length >= 2 && parts[0].equalsIgnoreCase("warp")) {
-            String target = parts[1].trim();
-            if (WARP_TOKEN.matcher(target).matches()) {
-                ensureLoaded();
-                String key = target.toLowerCase(Locale.ROOT);
-                WarpEntry entry = WARPS.computeIfAbsent(key,
-                        k -> new WarpEntry(target, guessCategory(target), false));
-                entry.useCount++;
-                entry.lastUsedMs = System.currentTimeMillis();
-                save();
-            }
+        String target = null;
+        if (parts.length >= 3 && parts[0].equalsIgnoreCase("is") && parts[1].equalsIgnoreCase("warp")) {
+            target = parts[2].trim();
+        } else if (parts.length >= 2 && parts[0].equalsIgnoreCase("warp")) {
+            target = parts[1].trim();
+        }
+        if (target != null && WARP_TOKEN.matcher(target).matches()) {
+            ensureLoaded();
+            final String warpName = target;
+            String key = warpName.toLowerCase(Locale.ROOT);
+            WarpEntry entry = WARPS.computeIfAbsent(key,
+                    k -> new WarpEntry(warpName, guessCategory(warpName), false));
+            entry.useCount++;
+            entry.lastUsedMs = System.currentTimeMillis();
+            save();
         }
     }
 
