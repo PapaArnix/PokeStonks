@@ -27,6 +27,8 @@ import com.pokeisland.gts.hud.PokeStonksPlayerTracker.PokedexInfo;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker.SlotDurabilityEntry;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker.TrainerXpInfo;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker.XpState;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsDealHit;
 import com.pokeisland.gts.hud.PokeStonksPmManager;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmConversation;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmMessage;
@@ -165,6 +167,7 @@ public final class PokeStonksInGameHud {
         PARTY_SELECTOR("Sélecteur Équipe", false),
         PRIVATE_MESSAGES("Messagerie MP", false),
         PM_ALERT("Notif MP reçu", false),
+        GTS_ALERTS("Alertes Prix GTS", false),
         BATTLE_ALLY("Combat · Alliés", true),
         BATTLE_ENEMY("Combat · Adversaires", true),
         BATTLE_LOG("Combat · Journal", true),
@@ -208,6 +211,10 @@ public final class PokeStonksInGameHud {
     private static int chatPmBtnY1 = -1;
     private static int chatPmBtnX2 = -1;
     private static int chatPmBtnY2 = -1;
+    private static int chatGtsBtnX1 = -1;
+    private static int chatGtsBtnY1 = -1;
+    private static int chatGtsBtnX2 = -1;
+    private static int chatGtsBtnY2 = -1;
 
     public static boolean isOpenWorldMapKey(int keyCode, int scanCode) {
         return openWorldMapKey != null && openWorldMapKey.matchesKey(keyCode, scanCode);
@@ -424,6 +431,7 @@ public final class PokeStonksInGameHud {
             String raw = message.getString();
             PokeStonksPvSwitchOverlay.onSystemMessage(raw);
             PokeStonksPmManager.onSystemOrChatMessage(raw);
+            PokeStonksGtsAlertManager.onSystemMessage(raw);
             PokeStonksQuestTracker.onSystemMessage(message);
             return PokeStonksLegendTracker.onSystemMessage(message);
         });
@@ -481,6 +489,10 @@ public final class PokeStonksInGameHud {
                             client.setScreen(new PokeStonksPmScreen(scr));
                             return false;
                         }
+                        if (mouseX >= chatGtsBtnX1 && mouseX <= chatGtsBtnX2 && mouseY >= chatGtsBtnY1 && mouseY <= chatGtsBtnY2) {
+                            client.setScreen(new PokeStonksGtsManagerScreen(scr));
+                            return false;
+                        }
                         if (PokeStonksQuestTracker.handleMouseClick(mouseX, mouseY)) {
                             return false;
                         }
@@ -534,6 +546,7 @@ public final class PokeStonksInGameHud {
             case PARTY_SELECTOR -> cfg.partySelectorLayout;
             case PRIVATE_MESSAGES -> cfg.pmLayout;
             case PM_ALERT -> cfg.pmAlertLayout;
+            case GTS_ALERTS -> cfg.gtsAlertsLayout;
             case BATTLE_ALLY -> cfg.battleAllyLayout;
             case BATTLE_ENEMY -> cfg.battleEnemyLayout;
             case BATTLE_LOG -> cfg.battleLogLayout;
@@ -572,6 +585,7 @@ public final class PokeStonksInGameHud {
             case PARTY_SELECTOR -> !PokeStonksPartyTracker.getSnapshot(false).members().isEmpty();
             case PRIVATE_MESSAGES -> !PokeStonksPmManager.getConversationsSorted().isEmpty();
             case PM_ALERT -> !PokeStonksPmManager.getActivePopups().isEmpty();
+            case GTS_ALERTS -> !PokeStonksGtsAlertManager.getActiveDealPopups().isEmpty();
             case BATTLE_ALLY -> {
                 BattleSnapshot snap = PokeStonksBattleTracker.getSnapshot(false);
                 yield snap.inBattle() && !snap.allyActive().isEmpty();
@@ -607,6 +621,7 @@ public final class PokeStonksInGameHud {
             case PARTY_SELECTOR -> computePartySelectorSize(preview);
             case PRIVATE_MESSAGES -> computePmHudSize(preview);
             case PM_ALERT -> computePmAlertSize(preview);
+            case GTS_ALERTS -> computeGtsAlertsSize(preview);
             case BATTLE_ALLY -> computeBattleSideSize(true, preview);
             case BATTLE_ENEMY -> computeBattleSideSize(false, preview);
             case BATTLE_LOG -> computeBattleLogSize(preview);
@@ -682,6 +697,7 @@ public final class PokeStonksInGameHud {
             chatBtnX1 = chatBtnY1 = chatBtnX2 = chatBtnY2 = -1;
             chatMapBtnX1 = chatMapBtnY1 = chatMapBtnX2 = chatMapBtnY2 = -1;
             chatPmBtnX1 = chatPmBtnY1 = chatPmBtnX2 = chatPmBtnY2 = -1;
+            chatGtsBtnX1 = chatGtsBtnY1 = chatGtsBtnX2 = chatGtsBtnY2 = -1;
         }
     }
 
@@ -729,6 +745,18 @@ public final class PokeStonksInGameHud {
         drawGtsPill(context, canvasBridge, uiCanvas, pmBx + 2, by + 2, pmBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK,
                 unread > 0 ? COLOR_GREEN : COLOR_GOLD);
         context.drawText(tr, pmLabel, pmBx + 8, by + 5, unread > 0 ? COLOR_GREEN : COLOR_GOLD, true);
+
+        String gtsLabel = "★ GTS";
+        int gtsBtnW = tr.getWidth(gtsLabel) + 16;
+        int gtsBx = pmBx + pmBtnW + 6;
+        chatGtsBtnX1 = gtsBx;
+        chatGtsBtnY1 = by;
+        chatGtsBtnX2 = gtsBx + gtsBtnW;
+        chatGtsBtnY2 = by + btnH;
+
+        drawGtsWindowPanel(context, canvasBridge, uiCanvas, gtsBx, by, gtsBtnW, btnH, 6.0f);
+        drawGtsPill(context, canvasBridge, uiCanvas, gtsBx + 2, by + 2, gtsBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
+        context.drawText(tr, gtsLabel, gtsBx + 8, by + 5, COLOR_GOLD, true);
     }
 
     /**
@@ -779,6 +807,7 @@ public final class PokeStonksInGameHud {
             case PARTY_SELECTOR -> drawPartySelectorModule(context, tr, canvasBridge, uiCanvas, preview);
             case PRIVATE_MESSAGES -> drawPmHudModule(context, tr, canvasBridge, uiCanvas, preview);
             case PM_ALERT -> drawPmAlertModule(context, tr, canvasBridge, uiCanvas, preview);
+            case GTS_ALERTS -> drawGtsAlertsModule(context, tr, canvasBridge, uiCanvas, preview);
             case BATTLE_ALLY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, true, preview);
             case BATTLE_ENEMY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, false, preview);
             case BATTLE_LOG -> drawBattleLogModule(context, tr, canvasBridge, uiCanvas, preview);
@@ -2302,6 +2331,66 @@ public final class PokeStonksInGameHud {
                     8, ry + 8.0f, 0.72f, COLOR_WHITE, true);
 
             float ratio = Math.max(0.0f, Math.min(1.0f, remainingMs / (float) PokeStonksPmManager.POPUP_DURATION_MS));
+            int barW = Math.max(2, Math.round((panelW - 12) * ratio));
+            context.fill(6, ry + 21, panelW - 6, ry + 23, 0xFF1A2230);
+            context.fill(6, ry + 21, 6 + barW, ry + 23, border);
+        }
+    }
+
+    private static int[] computeGtsAlertsSize(boolean preview) {
+        List<GtsDealHit> deals = PokeStonksGtsAlertManager.getActiveDealPopups();
+        int count = !deals.isEmpty() ? deals.size() : (preview ? 1 : 0);
+        if (count <= 0) return new int[]{240, 26};
+        return new int[]{240, count * 26 + (count - 1) * 4};
+    }
+
+    private static void drawGtsAlertsModule(
+            DrawContext context,
+            TextRenderer tr,
+            HudCanvasBridge canvasBridge,
+            Object uiCanvas,
+            boolean preview
+    ) {
+        List<GtsDealHit> deals = PokeStonksGtsAlertManager.getActiveDealPopups();
+        boolean useSample = deals.isEmpty() && preview;
+        int count = useSample ? 1 : deals.size();
+        if (count == 0) return;
+
+        int panelW = 240;
+        long now = System.currentTimeMillis();
+        int border = ((now / 360L) % 2L == 0L) ? COLOR_GREEN : COLOR_GOLD;
+        for (int i = 0; i < count; i++) {
+            String name;
+            double unitPrice;
+            int qty;
+            long remainingMs;
+            if (useSample) {
+                name = "Master Ball";
+                unitPrice = 42000;
+                qty = 1;
+                remainingMs = 15_000L;
+            } else {
+                GtsDealHit d = deals.get(i);
+                name = d.displayName();
+                unitPrice = d.unitPrice();
+                qty = d.quantity();
+                remainingMs = PokeStonksGtsAlertManager.DEAL_POPUP_DURATION_MS - Math.max(0L, now - d.foundAtMs());
+                if (remainingMs <= 0L) continue;
+            }
+
+            int ry = i * 30;
+            drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, ry, panelW, 26, 7.0f);
+            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry + 4, panelW - 8, 15, 4.5f, COLOR_PILL_BG, border);
+
+            String right = PokeStonksGtsAlertManager.formatMoney(unitPrice) + "/u";
+            int rw = Math.round(tr.getWidth(right) * 0.68f);
+            drawScaledText(context, tr, right, panelW - 8 - rw, ry + 8.0f, 0.68f, COLOR_GREEN, true);
+
+            String left = "★ ALERTE GTS · " + name + (qty > 1 ? " x" + qty : "");
+            drawScaledText(context, tr, truncate(tr, left, panelW - 18 - rw),
+                    8, ry + 8.0f, 0.70f, COLOR_GOLD, true);
+
+            float ratio = Math.max(0.0f, Math.min(1.0f, remainingMs / (float) PokeStonksGtsAlertManager.DEAL_POPUP_DURATION_MS));
             int barW = Math.max(2, Math.round((panelW - 12) * ratio));
             context.fill(6, ry + 21, panelW - 6, ry + 23, 0xFF1A2230);
             context.fill(6, ry + 21, 6 + barW, ry + 23, border);

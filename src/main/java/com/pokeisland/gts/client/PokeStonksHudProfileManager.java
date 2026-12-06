@@ -83,6 +83,7 @@ public final class PokeStonksHudProfileManager {
         public HudLayout partySelectorLayout;
         public HudLayout pmLayout;
         public HudLayout pmAlertLayout;
+        public HudLayout gtsAlertsLayout;
         public boolean partySelectorHorizontal;
         public HudLayout battleAllyLayout;
         public HudLayout battleEnemyLayout;
@@ -117,6 +118,7 @@ public final class PokeStonksHudProfileManager {
             d.partySelectorLayout = copyLayout(cfg.partySelectorLayout);
             d.pmLayout = copyLayout(cfg.pmLayout);
             d.pmAlertLayout = copyLayout(cfg.pmAlertLayout);
+            d.gtsAlertsLayout = copyLayout(cfg.gtsAlertsLayout);
             d.partySelectorHorizontal = cfg.partySelectorHorizontal;
             d.battleAllyLayout = copyLayout(cfg.battleAllyLayout);
             d.battleEnemyLayout = copyLayout(cfg.battleEnemyLayout);
@@ -152,6 +154,7 @@ public final class PokeStonksHudProfileManager {
             cfg.partySelectorLayout = copyLayout(partySelectorLayout);
             cfg.pmLayout = copyLayout(pmLayout);
             cfg.pmAlertLayout = copyLayout(pmAlertLayout);
+            cfg.gtsAlertsLayout = copyLayout(gtsAlertsLayout);
             cfg.partySelectorHorizontal = partySelectorHorizontal;
             cfg.battleAllyLayout = copyLayout(battleAllyLayout);
             cfg.battleEnemyLayout = copyLayout(battleEnemyLayout);
@@ -187,6 +190,7 @@ public final class PokeStonksHudProfileManager {
             partySelectorLayout = sanitizeLayout(partySelectorLayout, true, 0.0f, 0.50f, 0.95f);
             pmLayout = sanitizeLayout(pmLayout, true, 0.0f, 0.80f, 0.95f);
             pmAlertLayout = sanitizeLayout(pmAlertLayout, true, 0.5f, 0.14f, 1.0f);
+            gtsAlertsLayout = sanitizeLayout(gtsAlertsLayout, true, 0.5f, 0.22f, 1.0f);
             battleAllyLayout = sanitizeLayout(battleAllyLayout, true, 0.0f, 0.02f, 1.0f);
             battleEnemyLayout = sanitizeLayout(battleEnemyLayout, true, 1.0f, 0.02f, 1.0f);
             battleLogLayout = sanitizeLayout(battleLogLayout, true, 0.0f, 0.94f, 0.95f);
