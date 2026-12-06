@@ -414,7 +414,7 @@ public final class PokeStonksPvSwitchOverlay {
                 ? PokeStonksPvCache.searchOtherVaults(lastVaultNumber, normQuery)
                 : List.of();
         int crossReserve = lastCrossMatches.isEmpty() ? 0 : (14 + Math.min(3, lastCrossMatches.size()) * 14);
-        int footerReserve = filtering ? 22 : 6;
+        int footerReserve = filtering ? 22 : 16;
 
         int listTop = sy + 40;
         int listBottom = sy + sh - crossReserve - footerReserve;
@@ -479,6 +479,8 @@ public final class PokeStonksPvSwitchOverlay {
 
         if (filtering) {
             drawBtn(context, tr, sx + 6, sy + sh - 19, sw - 12, 14, "✕ Effacer filtre (" + items.size() + ")", mx, my, false, true);
+        } else {
+            drawScaledText(context, tr, "Glisser ⋮⋮: déplacer · Clic D: reset", sx + 7, sy + sh - 12, 0.60f, theme.muted, true);
         }
     }
 
@@ -603,15 +605,6 @@ public final class PokeStonksPvSwitchOverlay {
                 listScroll = 0;
                 return false;
             }
-            // Drag sur l'en-tête du panneau latéral
-            if (my >= sy && my <= sy + 22 && mx < sx + sw - 45) {
-                draggingSide = true;
-                dragStartMouseX = mx;
-                dragStartMouseY = my;
-                dragStartOffX = cfg.pvSideOffsetX;
-                dragStartOffY = cfg.pvSideOffsetY;
-                return false;
-            }
 
             boolean filtering = !searchQuery.isBlank() || activeFilter != ItemFilter.ALL;
             if (filtering && mx >= sx + 6 && mx <= sx + sw - 6 && my >= sy + sh - 19 && my <= sy + sh - 5) {
@@ -623,7 +616,7 @@ public final class PokeStonksPvSwitchOverlay {
 
             if (!lastCrossMatches.isEmpty()) {
                 int crossReserve = 14 + Math.min(3, lastCrossMatches.size()) * 14;
-                int footerReserve = filtering ? 22 : 6;
+                int footerReserve = filtering ? 22 : 16;
                 int cy = sy + sh - crossReserve - footerReserve + 13;
                 int shown = Math.min(3, lastCrossMatches.size());
                 for (int i = 0; i < shown; i++) {
@@ -635,10 +628,18 @@ public final class PokeStonksPvSwitchOverlay {
                 }
             }
 
-            if (hoveredListItem != null) {
+            if (hoveredListItem != null && my >= sy + 40) {
                 searchQuery = hoveredListItem.getName().getString();
                 listScroll = 0;
+                return false;
             }
+
+            // Tout autre clic sur le panneau latéral (en-tête, barre GTS, marges, fond) permet de le déplacer
+            draggingSide = true;
+            dragStartMouseX = mx;
+            dragStartMouseY = my;
+            dragStartOffX = cfg.pvSideOffsetX;
+            dragStartOffY = cfg.pvSideOffsetY;
             return false;
         }
 
@@ -698,6 +699,11 @@ public final class PokeStonksPvSwitchOverlay {
         }
 
         if (my < y1 || my > y1 + 16) {
+            draggingTop = true;
+            dragStartMouseX = mx;
+            dragStartMouseY = my;
+            dragStartOffX = cfg.pvTopOffsetX;
+            dragStartOffY = cfg.pvTopOffsetY;
             return false;
         }
         long now = System.currentTimeMillis();
@@ -734,6 +740,12 @@ public final class PokeStonksPvSwitchOverlay {
             }
             return false;
         }
+
+        draggingTop = true;
+        dragStartMouseX = mx;
+        dragStartMouseY = my;
+        dragStartOffX = cfg.pvTopOffsetX;
+        dragStartOffY = cfg.pvTopOffsetY;
         return false;
     }
 
