@@ -44,6 +44,7 @@ Mod client **Fabric 1.21.1** conçu pour **PokeIsland** : suivi passif des prix 
 ### ⚔️ Combat & PC
 - **HUDs de combat unifiés** : fiches Pokémon allié et ennemi (PV, stats complètes / stats de base, talent, nature, objet tenu, estimation de vitesse, boosts), journal de combat et menu/HUD des attaques déplaçable, avec masquage automatique des HUDs hors combat.
 - **Tri & Recherche PC** : panneau intégré au PC Cobblemon pour trier par Pokédex #, Nom, Niveau, Shiny, Légendaires, IVs % ou Type (boîte actuelle ou tout le PC), avec **barre de recherche** (nom, type, `shiny`, `leg`, `6iv`) et accès direct à la boîte.
+- **Messagerie Privée (`/pokemsg` ou `M`)** : HUD aperçu des MP + fenêtre de messagerie complète par conversations (bulles de discussion, joueurs en ligne, réponse directe sans retaper `/msg`).
 - **Navigation & Recherche Coffres Privés (`/pv`)** : interface déplaçable et thématisée pour les coffres `1` à `5` (renommage `✎`, recherche multi-coffres via cache local, filtres rapides, grande liste triable par Qté/Nom/Rareté/Valeur GTS, et estimation de la valeur GTS du coffre).
 
 ---

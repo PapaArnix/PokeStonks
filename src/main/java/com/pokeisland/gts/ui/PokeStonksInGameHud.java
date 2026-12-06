@@ -27,6 +27,9 @@ import com.pokeisland.gts.hud.PokeStonksPlayerTracker.PokedexInfo;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker.SlotDurabilityEntry;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker.TrainerXpInfo;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker.XpState;
+import com.pokeisland.gts.hud.PokeStonksPmManager;
+import com.pokeisland.gts.hud.PokeStonksPmManager.PmConversation;
+import com.pokeisland.gts.hud.PokeStonksPmManager.PmMessage;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionCategory;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionEntry;
@@ -54,6 +57,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -158,6 +162,7 @@ public final class PokeStonksInGameHud {
         EVO_ALERT("Évolution prête", false),
         MONEY("Argent Serveur", false),
         PARTY_SELECTOR("Sélecteur Équipe", false),
+        PRIVATE_MESSAGES("Messagerie MP", false),
         BATTLE_ALLY("Combat · Alliés", true),
         BATTLE_ENEMY("Combat · Adversaires", true),
         BATTLE_LOG("Combat · Journal", true),
@@ -181,10 +186,12 @@ public final class PokeStonksInGameHud {
     private static KeyBinding newWaypointKey;
     private static KeyBinding minimapZoomInKey;
     private static KeyBinding minimapZoomOutKey;
+    private static KeyBinding openPmKey;
     private static boolean openEditorPending = false;
     private static boolean openWorldMapPending = false;
     private static boolean openWaypointPending = false;
     private static boolean openWishlistPending = false;
+    private static boolean openPmPending = false;
 
     // Zones cliquables des boutons rapides dans le ChatScreen
     private static int chatBtnX1 = -1;
@@ -195,6 +202,10 @@ public final class PokeStonksInGameHud {
     private static int chatMapBtnY1 = -1;
     private static int chatMapBtnX2 = -1;
     private static int chatMapBtnY2 = -1;
+    private static int chatPmBtnX1 = -1;
+    private static int chatPmBtnY1 = -1;
+    private static int chatPmBtnX2 = -1;
+    private static int chatPmBtnY2 = -1;
 
     public static boolean isOpenWorldMapKey(int keyCode, int scanCode) {
         return openWorldMapKey != null && openWorldMapKey.matchesKey(keyCode, scanCode);
@@ -252,8 +263,27 @@ public final class PokeStonksInGameHud {
                 "category.pokestonks"
         ));
 
-        // Commandes client /pokestonks, /pokehud, /pokemap, /carte, /pokewaypoint
+        openPmKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.pokestonks.open_pm",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_M,
+                "category.pokestonks"
+        ));
+
+        // Commandes client /pokestonks, /pokehud, /pokemap, /carte, /pokewaypoint, /pokemsg
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(ClientCommandManager.literal("pokemsg").executes(ctx -> {
+                openPmPending = true;
+                return 1;
+            }));
+            dispatcher.register(ClientCommandManager.literal("pokemp").executes(ctx -> {
+                openPmPending = true;
+                return 1;
+            }));
+            dispatcher.register(ClientCommandManager.literal("messagerie").executes(ctx -> {
+                openPmPending = true;
+                return 1;
+            }));
             dispatcher.register(ClientCommandManager.literal("pokestonks").executes(ctx -> {
                 openEditorPending = true;
                 return 1;
@@ -346,11 +376,18 @@ public final class PokeStonksInGameHud {
                 openWishlistPending = false;
                 client.setScreen(new PokeStonksWorldMapScreen(null, true));
             }
+            if (openPmPending) {
+                openPmPending = false;
+                client.setScreen(new PokeStonksPmScreen(null));
+            }
             while (openEditorKey.wasPressed()) {
                 client.setScreen(new PokeStonksHudEditorScreen(null));
             }
             while (openWorldMapKey.wasPressed()) {
                 client.setScreen(new PokeStonksWorldMapScreen(null));
+            }
+            while (openPmKey.wasPressed()) {
+                client.setScreen(new PokeStonksPmScreen(null));
             }
             while (newWaypointKey.wasPressed()) {
                 openQuickWaypointScreen(client);
@@ -382,10 +419,18 @@ public final class PokeStonksInGameHud {
             if (overlay) {
                 return true;
             }
-            PokeStonksPvSwitchOverlay.onSystemMessage(message.getString());
+            String raw = message.getString();
+            PokeStonksPvSwitchOverlay.onSystemMessage(raw);
+            PokeStonksPmManager.onSystemOrChatMessage(raw);
             PokeStonksQuestTracker.onSystemMessage(message);
             return PokeStonksLegendTracker.onSystemMessage(message);
         });
+        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> {
+            if (message != null) {
+                PokeStonksPmManager.onSystemOrChatMessage(message.getString());
+            }
+        });
+        ClientSendMessageEvents.COMMAND.register(PokeStonksPmManager::onOutgoingCommand);
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             PokeStonksLegendTracker.reset();
@@ -428,6 +473,10 @@ public final class PokeStonksInGameHud {
                         }
                         if (mouseX >= chatMapBtnX1 && mouseX <= chatMapBtnX2 && mouseY >= chatMapBtnY1 && mouseY <= chatMapBtnY2) {
                             client.setScreen(new PokeStonksWorldMapScreen(scr));
+                            return false;
+                        }
+                        if (mouseX >= chatPmBtnX1 && mouseX <= chatPmBtnX2 && mouseY >= chatPmBtnY1 && mouseY <= chatPmBtnY2) {
+                            client.setScreen(new PokeStonksPmScreen(scr));
                             return false;
                         }
                         if (PokeStonksQuestTracker.handleMouseClick(mouseX, mouseY)) {
@@ -481,6 +530,7 @@ public final class PokeStonksInGameHud {
             case EVO_ALERT -> cfg.evoAlertLayout;
             case MONEY -> cfg.moneyLayout;
             case PARTY_SELECTOR -> cfg.partySelectorLayout;
+            case PRIVATE_MESSAGES -> cfg.pmLayout;
             case BATTLE_ALLY -> cfg.battleAllyLayout;
             case BATTLE_ENEMY -> cfg.battleEnemyLayout;
             case BATTLE_LOG -> cfg.battleLogLayout;
@@ -517,6 +567,7 @@ public final class PokeStonksInGameHud {
             case EVO_ALERT -> !PokeStonksEvolutionTracker.getReadyEvolutions(false).isEmpty();
             case MONEY -> PokeStonksPlayerTracker.getMoneyInfo(false).hasData();
             case PARTY_SELECTOR -> !PokeStonksPartyTracker.getSnapshot(false).members().isEmpty();
+            case PRIVATE_MESSAGES -> !PokeStonksPmManager.getConversationsSorted().isEmpty();
             case BATTLE_ALLY -> {
                 BattleSnapshot snap = PokeStonksBattleTracker.getSnapshot(false);
                 yield snap.inBattle() && !snap.allyActive().isEmpty();
@@ -550,6 +601,7 @@ public final class PokeStonksInGameHud {
             case EVO_ALERT -> computeEvoAlertSize(preview);
             case MONEY -> computeMoneySize(preview);
             case PARTY_SELECTOR -> computePartySelectorSize(preview);
+            case PRIVATE_MESSAGES -> computePmHudSize(preview);
             case BATTLE_ALLY -> computeBattleSideSize(true, preview);
             case BATTLE_ENEMY -> computeBattleSideSize(false, preview);
             case BATTLE_LOG -> computeBattleLogSize(preview);
@@ -624,6 +676,7 @@ public final class PokeStonksInGameHud {
         } else {
             chatBtnX1 = chatBtnY1 = chatBtnX2 = chatBtnY2 = -1;
             chatMapBtnX1 = chatMapBtnY1 = chatMapBtnX2 = chatMapBtnY2 = -1;
+            chatPmBtnX1 = chatPmBtnY1 = chatPmBtnX2 = chatPmBtnY2 = -1;
         }
     }
 
@@ -657,6 +710,20 @@ public final class PokeStonksInGameHud {
         drawGtsWindowPanel(context, canvasBridge, uiCanvas, mapBx, by, mapBtnW, btnH, 6.0f);
         drawGtsPill(context, canvasBridge, uiCanvas, mapBx + 2, by + 2, mapBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
         context.drawText(tr, mapLabel, mapBx + 8, by + 5, COLOR_GOLD, true);
+
+        int unread = PokeStonksPmManager.getTotalUnreadCount();
+        String pmLabel = unread > 0 ? ("✉ MP (" + unread + ") [M]") : "✉ Messagerie [M]";
+        int pmBtnW = tr.getWidth(pmLabel) + 16;
+        int pmBx = mapBx + mapBtnW + 6;
+        chatPmBtnX1 = pmBx;
+        chatPmBtnY1 = by;
+        chatPmBtnX2 = pmBx + pmBtnW;
+        chatPmBtnY2 = by + btnH;
+
+        drawGtsWindowPanel(context, canvasBridge, uiCanvas, pmBx, by, pmBtnW, btnH, 6.0f);
+        drawGtsPill(context, canvasBridge, uiCanvas, pmBx + 2, by + 2, pmBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK,
+                unread > 0 ? COLOR_GREEN : COLOR_GOLD);
+        context.drawText(tr, pmLabel, pmBx + 8, by + 5, unread > 0 ? COLOR_GREEN : COLOR_GOLD, true);
     }
 
     /**
@@ -705,6 +772,7 @@ public final class PokeStonksInGameHud {
             case EVO_ALERT -> drawEvoAlertModule(context, tr, canvasBridge, uiCanvas, preview);
             case MONEY -> drawMoneyModule(context, tr, canvasBridge, uiCanvas, preview);
             case PARTY_SELECTOR -> drawPartySelectorModule(context, tr, canvasBridge, uiCanvas, preview);
+            case PRIVATE_MESSAGES -> drawPmHudModule(context, tr, canvasBridge, uiCanvas, preview);
             case BATTLE_ALLY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, true, preview);
             case BATTLE_ENEMY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, false, preview);
             case BATTLE_LOG -> drawBattleLogModule(context, tr, canvasBridge, uiCanvas, preview);
@@ -2100,6 +2168,82 @@ public final class PokeStonksInGameHud {
                 }
                 drawProgressBar(context, cx + 23, cy + 16, Math.max(18, cw - 25 - barRightPad), 3, m.hpRatio(), hpCol);
             }
+        }
+    }
+
+    // =========================================================================
+    // Module 17b : Messagerie Privée (PRIVATE_MESSAGES)
+    // =========================================================================
+
+    private static int[] computePmHudSize(boolean preview) {
+        List<PmConversation> convs = PokeStonksPmManager.getConversationsSorted();
+        int count = !convs.isEmpty() ? Math.min(3, convs.size()) : (preview ? 2 : 0);
+        if (count <= 0) return new int[]{186, 28};
+        return new int[]{186, 22 + count * 22 + (count - 1) * 2};
+    }
+
+    private static void drawPmHudModule(
+            DrawContext context,
+            TextRenderer tr,
+            HudCanvasBridge canvasBridge,
+            Object uiCanvas,
+            boolean preview
+    ) {
+        List<PmConversation> convs = PokeStonksPmManager.getConversationsSorted();
+        boolean useSample = convs.isEmpty() && preview;
+        int count = useSample ? 2 : Math.min(3, convs.size());
+        if (count == 0) return;
+
+        int panelW = 186;
+        int panelH = 22 + count * 22 + (count - 1) * 2;
+        int unread = useSample ? 1 : PokeStonksPmManager.getTotalUnreadCount();
+
+        drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, 0, panelW, panelH, 8.0f);
+        drawGtsPill(context, canvasBridge, uiCanvas, 4, 4, panelW - 8, 14, 4.5f, COLOR_PILL_BG,
+                unread > 0 ? COLOR_GREEN : COLOR_GOLD);
+
+        drawScaledText(context, tr, "✉ MESSAGERIE", 8, 7.5f, 0.74f, COLOR_GOLD, true);
+        String rightHeader = unread > 0 ? (unread + " non lu" + (unread > 1 ? "s" : "") + " · [M]") : "[M] Ouvrir";
+        int rhw = Math.round(tr.getWidth(rightHeader) * 0.66f);
+        drawScaledText(context, tr, rightHeader, panelW - 8 - rhw, 8.0f, 0.66f,
+                unread > 0 ? COLOR_GREEN : COLOR_SUBTEXT, true);
+
+        int ry = 20;
+        for (int i = 0; i < count; i++) {
+            String peer;
+            String msg;
+            String time;
+            boolean isUnread;
+            boolean outgoing;
+            if (useSample) {
+                peer = i == 0 ? "TontonPanda" : "DarkShifter";
+                msg = i == 0 ? "Tu es dispo pour trade ?" : "Merci pour la Master Ball !";
+                time = i == 0 ? "17:18" : "17:12";
+                isUnread = i == 0;
+                outgoing = i != 0;
+            } else {
+                PmConversation c = convs.get(i);
+                PmMessage last = c.getLastMessage();
+                peer = c.peerName;
+                msg = last != null ? last.text() : "";
+                time = last != null ? last.timeLabel() : "";
+                isUnread = c.unreadCount > 0;
+                outgoing = last != null && last.outgoing();
+            }
+
+            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry, panelW - 8, 22, 4.5f,
+                    COLOR_PILL_DARK, isUnread ? COLOR_GREEN : COLOR_PILL_BORDER);
+
+            int tw = Math.round(tr.getWidth(time) * 0.62f);
+            drawScaledText(context, tr, time, panelW - 8 - tw, ry + 3.5f, 0.62f, COLOR_MUTED, true);
+            String title = (isUnread ? "● " : "") + peer;
+            drawScaledText(context, tr, truncate(tr, title, panelW - 18 - tw),
+                    8, ry + 3.0f, 0.74f, isUnread ? COLOR_GREEN : COLOR_WHITE, true);
+
+            String line = (outgoing ? "Moi: " : "") + msg;
+            drawScaledText(context, tr, truncate(tr, line, panelW - 16),
+                    8, ry + 12.5f, 0.66f, COLOR_SUBTEXT, true);
+            ry += 24;
         }
     }
 

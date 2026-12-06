@@ -82,6 +82,7 @@ public class GtsConfig {
     public HudLayout evoAlertLayout = new HudLayout(true, 0.5f, 0.82f, 1.0f);
     public HudLayout moneyLayout = new HudLayout(true, 0.0f, 0.09f, 0.95f);
     public HudLayout partySelectorLayout = new HudLayout(true, 0.0f, 0.50f, 0.95f);
+    public HudLayout pmLayout = new HudLayout(true, 0.0f, 0.80f, 0.95f);
     public boolean partySelectorHorizontal = false;
     public HudLayout battleAllyLayout = new HudLayout(true, 0.0f, 0.02f, 1.0f);
     public HudLayout battleEnemyLayout = new HudLayout(true, 1.0f, 0.02f, 1.0f);
@@ -176,6 +177,7 @@ public class GtsConfig {
         if (evoAlertLayout == null) evoAlertLayout = new HudLayout(true, 0.5f, 0.82f, 1.0f);
         if (moneyLayout == null) moneyLayout = new HudLayout(true, 0.0f, 0.09f, 0.95f);
         if (partySelectorLayout == null) partySelectorLayout = new HudLayout(true, 0.0f, 0.50f, 0.95f);
+        if (pmLayout == null) pmLayout = new HudLayout(true, 0.0f, 0.80f, 0.95f);
         if (battleAllyLayout == null) battleAllyLayout = new HudLayout(true, 0.0f, 0.02f, 1.0f);
         if (battleEnemyLayout == null) battleEnemyLayout = new HudLayout(true, 1.0f, 0.02f, 1.0f);
         if (battleLogLayout == null) battleLogLayout = new HudLayout(true, 0.0f, 0.94f, 0.95f);
@@ -210,6 +212,7 @@ public class GtsConfig {
         evoAlertLayout.scale = clamp(evoAlertLayout.scale <= 0f ? 1.0f : evoAlertLayout.scale, 0.5f, 1.75f);
         moneyLayout.scale = clamp(moneyLayout.scale <= 0f ? 0.95f : moneyLayout.scale, 0.5f, 1.75f);
         partySelectorLayout.scale = clamp(partySelectorLayout.scale <= 0f ? 0.95f : partySelectorLayout.scale, 0.5f, 1.75f);
+        pmLayout.scale = clamp(pmLayout.scale <= 0f ? 0.95f : pmLayout.scale, 0.5f, 1.75f);
         battleAllyLayout.scale = clamp(battleAllyLayout.scale <= 0f ? 1.0f : battleAllyLayout.scale, 0.5f, 1.75f);
         battleEnemyLayout.scale = clamp(battleEnemyLayout.scale <= 0f ? 1.0f : battleEnemyLayout.scale, 0.5f, 1.75f);
         battleLogLayout.scale = clamp(battleLogLayout.scale <= 0f ? 0.95f : battleLogLayout.scale, 0.5f, 1.75f);
@@ -235,6 +238,7 @@ public class GtsConfig {
         evoAlertLayout = new HudLayout(true, 0.5f, 0.82f, 1.0f);
         moneyLayout = new HudLayout(true, 0.0f, 0.09f, 0.95f);
         partySelectorLayout = new HudLayout(true, 0.0f, 0.50f, 0.95f);
+        pmLayout = new HudLayout(true, 0.0f, 0.80f, 0.95f);
         partySelectorHorizontal = false;
         battleAllyLayout = new HudLayout(true, 0.0f, 0.02f, 1.0f);
         battleEnemyLayout = new HudLayout(true, 1.0f, 0.02f, 1.0f);

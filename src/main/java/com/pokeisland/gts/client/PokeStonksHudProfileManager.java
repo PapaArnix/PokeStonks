@@ -81,6 +81,7 @@ public final class PokeStonksHudProfileManager {
         public HudLayout evoAlertLayout;
         public HudLayout moneyLayout;
         public HudLayout partySelectorLayout;
+        public HudLayout pmLayout;
         public boolean partySelectorHorizontal;
         public HudLayout battleAllyLayout;
         public HudLayout battleEnemyLayout;
@@ -113,6 +114,7 @@ public final class PokeStonksHudProfileManager {
             d.evoAlertLayout = copyLayout(cfg.evoAlertLayout);
             d.moneyLayout = copyLayout(cfg.moneyLayout);
             d.partySelectorLayout = copyLayout(cfg.partySelectorLayout);
+            d.pmLayout = copyLayout(cfg.pmLayout);
             d.partySelectorHorizontal = cfg.partySelectorHorizontal;
             d.battleAllyLayout = copyLayout(cfg.battleAllyLayout);
             d.battleEnemyLayout = copyLayout(cfg.battleEnemyLayout);
@@ -146,6 +148,7 @@ public final class PokeStonksHudProfileManager {
             cfg.evoAlertLayout = copyLayout(evoAlertLayout);
             cfg.moneyLayout = copyLayout(moneyLayout);
             cfg.partySelectorLayout = copyLayout(partySelectorLayout);
+            cfg.pmLayout = copyLayout(pmLayout);
             cfg.partySelectorHorizontal = partySelectorHorizontal;
             cfg.battleAllyLayout = copyLayout(battleAllyLayout);
             cfg.battleEnemyLayout = copyLayout(battleEnemyLayout);
@@ -179,6 +182,7 @@ public final class PokeStonksHudProfileManager {
             evoAlertLayout = sanitizeLayout(evoAlertLayout, true, 0.5f, 0.82f, 1.0f);
             moneyLayout = sanitizeLayout(moneyLayout, true, 0.0f, 0.09f, 0.95f);
             partySelectorLayout = sanitizeLayout(partySelectorLayout, true, 0.0f, 0.50f, 0.95f);
+            pmLayout = sanitizeLayout(pmLayout, true, 0.0f, 0.80f, 0.95f);
             battleAllyLayout = sanitizeLayout(battleAllyLayout, true, 0.0f, 0.02f, 1.0f);
             battleEnemyLayout = sanitizeLayout(battleEnemyLayout, true, 1.0f, 0.02f, 1.0f);
             battleLogLayout = sanitizeLayout(battleLogLayout, true, 0.0f, 0.94f, 0.95f);
