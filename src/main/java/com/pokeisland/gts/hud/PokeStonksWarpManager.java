@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.pokeisland.gts.client.GtsConfig;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
+import net.minecraft.item.ItemStack;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -12,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,6 +85,55 @@ public final class PokeStonksWarpManager {
                 .thenComparing(Comparator.comparingInt((WarpEntry w) -> w.useCount).reversed())
                 .thenComparing(w -> w.name.toLowerCase(Locale.ROOT)));
         return out;
+    }
+
+    public static synchronized void registerDiscoveredWarps(Collection<String> names) {
+        if (names == null || names.isEmpty()) return;
+        ensureLoaded();
+        boolean changed = false;
+        for (String raw : names) {
+            if (raw == null) continue;
+            String w = raw.trim();
+            if (w.isEmpty() || !WARP_TOKEN.matcher(w).matches()) continue;
+            // Ignore les mots génériques de commande
+            String low = w.toLowerCase(Locale.ROOT);
+            if (low.equals("list") || low.equals("help") || low.equals("set") || low.equals("del") || low.equals("delete")) {
+                continue;
+            }
+            if (!WARPS.containsKey(low)) {
+                WARPS.put(low, new WarpEntry(w, guessCategory(w), false));
+                changed = true;
+            }
+        }
+        if (changed) {
+            save();
+        }
+    }
+
+    public static synchronized void inspectWarpChestIfApplicable(GenericContainerScreen screen) {
+        if (screen == null || screen.getTitle() == null) return;
+        String title = screen.getTitle().getString().toLowerCase(Locale.ROOT);
+        if (!title.contains("warp")) return;
+        ensureLoaded();
+        boolean changed = false;
+        int containerSlots = screen.getScreenHandler().getRows() * 9;
+        for (int i = 0; i < Math.min(containerSlots, screen.getScreenHandler().slots.size()); i++) {
+            ItemStack stack = screen.getScreenHandler().slots.get(i).getStack();
+            if (stack == null || stack.isEmpty()) continue;
+            String itemName = stack.getName().getString().replaceAll("(?i)[§&][0-9A-FK-OR]", "").trim();
+            if (itemName.isEmpty()) continue;
+            String candidate = itemName.replaceAll("^[/✦★☆•\\s]+", "").split("\\s+")[0].trim();
+            if (WARP_TOKEN.matcher(candidate).matches()) {
+                String low = candidate.toLowerCase(Locale.ROOT);
+                if (!low.equals("retour") && !low.equals("fermer") && !low.equals("page") && !WARPS.containsKey(low)) {
+                    WARPS.put(low, new WarpEntry(candidate, guessCategory(candidate), false));
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            save();
+        }
     }
 
     public static synchronized void addOrUpdateWarp(String name, String category) {

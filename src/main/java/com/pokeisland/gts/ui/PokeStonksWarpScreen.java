@@ -1,36 +1,108 @@
 package com.pokeisland.gts.ui;
 
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.suggestion.Suggestions;
 import com.pokeisland.gts.hud.PokeStonksWarpManager;
 import com.pokeisland.gts.hud.PokeStonksWarpManager.WarpEntry;
 import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ChatInputSuggestor;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static com.pokeisland.gts.ui.PokeStonksInGameHud.*;
 
 /**
- * Menu des Warps PokéStonks (même style que la Messagerie Privée) :
- * - Barre de recherche + filtres par catégorie (Tout, Favoris ★, Villes, Zones, Shops, Autre)
- * - Favoris épinglés en haut, téléportation en 1 clic (/warp <nom>)
- * - Ajout manuel + bouton Scanner (/warps)
+ * Menu des Warps PokéStonks :
+ * - Détecte automatiquement la liste des warps existants du serveur via l'autocomplétion /warp
+ * - Barre de recherche + filtres par catégorie (Tout, ★ Favoris, Villes, Zones, Shops, Autre)
+ * - Favoris (★) épinglés en haut, choix de catégorie en 1 clic, téléportation en 1 clic
  */
 public class PokeStonksWarpScreen extends Screen {
 
     private final Screen parent;
     private String selectedFilter = "Tout";
     private String searchDraft = "";
-    private String newWarpDraft = "";
-    private int newCategoryIdx = 0;
-    private int activeField = 0; // 0 = recherche, 1 = nouveau warp
     private int scrollOffset = 0;
+
+    private TextFieldWidget hiddenCmdField;
+    private ChatInputSuggestor warpSuggestor;
+    private Field pendingSuggestionsField;
+    private boolean discoveryApplied = false;
 
     public PokeStonksWarpScreen(Screen parent) {
         super(Text.literal("PokéStonks - Warps"));
         this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        triggerWarpDiscovery();
+    }
+
+    private void triggerWarpDiscovery() {
+        if (this.client == null || this.client.player == null) return;
+        this.discoveryApplied = false;
+        this.hiddenCmdField = new TextFieldWidget(this.textRenderer, 0, -50, 200, 14, Text.literal(""));
+        this.hiddenCmdField.setMaxLength(128);
+        this.hiddenCmdField.setText("/warp ");
+        this.hiddenCmdField.setCursor(6, false);
+
+        this.warpSuggestor = new ChatInputSuggestor(
+                this.client, this, this.hiddenCmdField, this.textRenderer,
+                false, false, 0, 10, false, 0x80000000
+        );
+        this.warpSuggestor.setWindowActive(false);
+        this.warpSuggestor.refresh();
+
+        if (this.pendingSuggestionsField == null) {
+            for (Field f : ChatInputSuggestor.class.getDeclaredFields()) {
+                if (CompletableFuture.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    this.pendingSuggestionsField = f;
+                    break;
+                }
+            }
+        }
+        pollWarpSuggestions();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void pollWarpSuggestions() {
+        if (this.discoveryApplied || this.warpSuggestor == null || this.pendingSuggestionsField == null) {
+            return;
+        }
+        try {
+            Object raw = this.pendingSuggestionsField.get(this.warpSuggestor);
+            if (raw instanceof CompletableFuture<?> future && future.isDone() && !future.isCompletedExceptionally()) {
+                Suggestions suggestions = (Suggestions) future.getNow(null);
+                if (suggestions != null && !suggestions.isEmpty()) {
+                    List<String> names = new ArrayList<>();
+                    for (Suggestion s : suggestions.getList()) {
+                        if (s != null && s.getText() != null && !s.getText().isBlank()) {
+                            names.add(s.getText());
+                        }
+                    }
+                    PokeStonksWarpManager.registerDiscoveredWarps(names);
+                    this.discoveryApplied = true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        pollWarpSuggestions();
     }
 
     @Override
@@ -40,6 +112,7 @@ public class PokeStonksWarpScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        pollWarpSuggestions();
         this.renderBackground(context, mouseX, mouseY, delta);
 
         int winW = Math.min(this.width - 16, 420);
@@ -57,14 +130,14 @@ public class PokeStonksWarpScreen extends Screen {
         drawGtsPill(context, bridge, uiCanvas, wx + 6, wy + 6, winW - 12, 18, 5.0f, COLOR_PILL_DARK, theme.accent);
         drawScaledText(context, this.textRenderer, "✦ MENU DES WARPS POKÉSTONKS", wx + 12, wy + 11, 0.80f, theme.accent, true);
 
-        // Bouton Scanner (/warps)
-        int scanW = 82;
+        // Bouton Actualiser
+        int scanW = 72;
         int scanX = wx + winW - 24 - scanW - 6;
         int scanY = wy + 8;
         boolean hovScan = mouseX >= scanX && mouseX < scanX + scanW && mouseY >= scanY && mouseY < scanY + 14;
         drawGtsPill(context, bridge, uiCanvas, scanX, scanY, scanW, 14, 4.0f,
                 hovScan ? 0xFF1F4D36 : COLOR_PILL_BG, COLOR_GOLD);
-        drawScaledText(context, this.textRenderer, "⟳ Scanner (/warps)", scanX + 5, scanY + 4, 0.62f, COLOR_GOLD, true);
+        drawScaledText(context, this.textRenderer, "⟳ Actualiser", scanX + 8, scanY + 4, 0.64f, COLOR_GOLD, true);
 
         int closeX = wx + winW - 24;
         int closeY = wy + 8;
@@ -73,13 +146,12 @@ public class PokeStonksWarpScreen extends Screen {
         drawRectBorder(context, closeX, closeY, 14, 14, COLOR_RED_URGENT);
         drawScaledText(context, this.textRenderer, "✕", closeX + 4, closeY + 4, 0.75f, COLOR_WHITE, true);
 
-        // Barre de recherche + filtres
+        // Barre de recherche
         int searchY = wy + 28;
         int searchW = winW - 12;
-        drawGtsPill(context, bridge, uiCanvas, wx + 6, searchY, searchW, 16, 4.5f, COLOR_PILL_DARK,
-                activeField == 0 ? theme.accent : COLOR_PILL_BORDER);
+        drawGtsPill(context, bridge, uiCanvas, wx + 6, searchY, searchW, 16, 4.5f, COLOR_PILL_DARK, theme.accent);
         String searchTxt = searchDraft.isEmpty() ? "Rechercher un warp..." : searchDraft;
-        if (activeField == 0 && (System.currentTimeMillis() / 500L) % 2L == 0L) {
+        if ((System.currentTimeMillis() / 500L) % 2L == 0L) {
             searchTxt = searchDraft + "_";
         }
         drawScaledText(context, this.textRenderer, truncate(this.textRenderer, "⌕ " + searchTxt, searchW - 12),
@@ -102,8 +174,8 @@ public class PokeStonksWarpScreen extends Screen {
 
         // Liste des warps
         int listY = filterY + 19;
-        int addBarY = wy + winH - 26;
-        int listH = addBarY - listY - 4;
+        int footerY = wy + winH - 16;
+        int listH = footerY - listY - 4;
         drawGtsPill(context, bridge, uiCanvas, wx + 6, listY, winW - 12, listH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
 
         List<WarpEntry> warps = PokeStonksWarpManager.getFilteredWarps(selectedFilter, searchDraft);
@@ -114,9 +186,10 @@ public class PokeStonksWarpScreen extends Screen {
         }
 
         if (warps.isEmpty()) {
-            drawScaledText(context, this.textRenderer,
-                    "Aucun warp trouvé. Clique sur 'Scanner (/warps)' ou ajoute-en un ci-dessous !",
-                    wx + 14, listY + 12, 0.66f, COLOR_MUTED, true);
+            String emptyMsg = this.discoveryApplied
+                    ? "Aucun warp dans cette catégorie."
+                    : "Récupération automatique des warps du serveur...";
+            drawScaledText(context, this.textRenderer, emptyMsg, wx + 14, listY + 12, 0.68f, COLOR_MUTED, true);
         } else {
             int ry = listY + 4;
             int rowX = wx + 10;
@@ -133,53 +206,28 @@ public class PokeStonksWarpScreen extends Screen {
                         w.favorite ? COLOR_GOLD : COLOR_MUTED, true);
 
                 // Nom du warp
-                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, w.name, rowW - 175),
+                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, w.name, rowW - 160),
                         rowX + 22, ry + 6, 0.74f, w.favorite ? COLOR_GOLD : COLOR_WHITE, true);
 
                 // Badge catégorie (cliquable pour changer)
-                int catX = rowX + rowW - 134;
-                drawGtsPill(context, bridge, uiCanvas, catX, ry + 3, 46, 14, 3.5f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+                int catX = rowX + rowW - 118;
+                drawGtsPill(context, bridge, uiCanvas, catX, ry + 3, 50, 14, 3.5f, COLOR_PILL_BG, COLOR_PILL_BORDER);
                 int cw = Math.round(this.textRenderer.getWidth(w.category) * 0.60f);
-                drawScaledText(context, this.textRenderer, w.category, catX + Math.max(3, (46 - cw) / 2), ry + 7, 0.60f, COLOR_SUBTEXT, true);
+                drawScaledText(context, this.textRenderer, w.category, catX + Math.max(3, (50 - cw) / 2), ry + 7, 0.60f, COLOR_SUBTEXT, true);
 
                 // Bouton TP
-                int tpX = rowX + rowW - 82;
+                int tpX = rowX + rowW - 64;
                 drawGtsPill(context, bridge, uiCanvas, tpX, ry + 3, 60, 14, 3.5f, 0xFF165031, COLOR_GREEN);
                 drawScaledText(context, this.textRenderer, "Téléporter", tpX + 8, ry + 7, 0.62f, COLOR_WHITE, true);
-
-                // Bouton Supprimer
-                int delX = rowX + rowW - 18;
-                drawGtsPill(context, bridge, uiCanvas, delX, ry + 3, 14, 14, 3.0f, 0xFF5A1820, COLOR_RED_URGENT);
-                drawScaledText(context, this.textRenderer, "✕", delX + 4, ry + 7, 0.60f, COLOR_WHITE, true);
 
                 ry += rowH + 2;
             }
         }
 
-        // Barre inférieure : Ajouter un warp
-        int ax = wx + 6;
-        int nameW = winW - 12 - 58 - 64;
-        drawGtsPill(context, bridge, uiCanvas, ax, addBarY, nameW, 20, 4.5f, COLOR_PILL_DARK,
-                activeField == 1 ? theme.accent : COLOR_PILL_BORDER);
-        String newTxt = newWarpDraft.isEmpty() ? "Ajouter un warp (ex: spawn, shop...)" : newWarpDraft;
-        if (activeField == 1 && (System.currentTimeMillis() / 500L) % 2L == 0L) {
-            newTxt = newWarpDraft + "_";
-        }
-        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, newTxt, nameW - 10),
-                ax + 6, addBarY + 6, 0.68f, newWarpDraft.isEmpty() ? COLOR_MUTED : COLOR_WHITE, true);
-
-        String selCat = PokeStonksWarpManager.ASSIGNABLE_CATEGORIES[newCategoryIdx];
-        int catBtnX = ax + nameW + 4;
-        drawGtsPill(context, bridge, uiCanvas, catBtnX, addBarY, 54, 20, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
-        int scw = Math.round(this.textRenderer.getWidth(selCat) * 0.64f);
-        drawScaledText(context, this.textRenderer, selCat, catBtnX + Math.max(4, (54 - scw) / 2), addBarY + 6, 0.64f, COLOR_GOLD, true);
-
-        int addBtnX = catBtnX + 58;
-        boolean canAdd = !newWarpDraft.isBlank();
-        drawGtsPill(context, bridge, uiCanvas, addBtnX, addBarY, 56, 20, 4.5f,
-                canAdd ? 0xFF165031 : COLOR_PILL_DARK, canAdd ? COLOR_GREEN : COLOR_PILL_BORDER);
-        drawScaledText(context, this.textRenderer, "+ Ajouter", addBtnX + 8, addBarY + 6, 0.66f,
-                canAdd ? COLOR_WHITE : COLOR_MUTED, true);
+        // Pied de page informatif
+        String footer = warps.size() + " warp" + (warps.size() > 1 ? "s" : "")
+                + " · ★ Favori · Clic sur la catégorie pour classer · Clic pour TP";
+        drawScaledText(context, this.textRenderer, footer, wx + 10, footerY + 2, 0.62f, COLOR_SUBTEXT, true);
     }
 
     @Override
@@ -199,24 +247,17 @@ public class PokeStonksWarpScreen extends Screen {
             return true;
         }
 
-        // Scanner (/warps)
-        int scanW = 82;
+        // Actualiser
+        int scanW = 72;
         int scanX = wx + winW - 24 - scanW - 6;
         int scanY = wy + 8;
         if (mouseX >= scanX && mouseX < scanX + scanW && mouseY >= scanY && mouseY < scanY + 14) {
-            PokeStonksWarpManager.requestServerWarpList(this.client);
-            return true;
-        }
-
-        // Recherche
-        int searchY = wy + 28;
-        if (mouseX >= wx + 6 && mouseX < wx + winW - 6 && mouseY >= searchY && mouseY < searchY + 16) {
-            activeField = 0;
+            triggerWarpDiscovery();
             return true;
         }
 
         // Filtres
-        int filterY = searchY + 20;
+        int filterY = wy + 48;
         int fx = wx + 6;
         int tabW = (winW - 12 - (PokeStonksWarpManager.CATEGORIES.length - 1) * 4) / PokeStonksWarpManager.CATEGORIES.length;
         if (mouseY >= filterY && mouseY < filterY + 15) {
@@ -232,8 +273,8 @@ public class PokeStonksWarpScreen extends Screen {
 
         // Liste des warps
         int listY = filterY + 19;
-        int addBarY = wy + winH - 26;
-        int listH = addBarY - listY - 4;
+        int footerY = wy + winH - 16;
+        int listH = footerY - listY - 4;
         List<WarpEntry> warps = PokeStonksWarpManager.getFilteredWarps(selectedFilter, searchDraft);
         int rowH = 20;
         int maxRows = Math.max(1, (listH - 8) / (rowH + 2));
@@ -244,44 +285,18 @@ public class PokeStonksWarpScreen extends Screen {
             WarpEntry w = warps.get(i);
             if (mouseY >= ry && mouseY < ry + rowH && mouseX >= rowX && mouseX < rowX + rowW) {
                 int favEnd = rowX + 20;
-                int catX = rowX + rowW - 134;
-                int tpX = rowX + rowW - 82;
-                int delX = rowX + rowW - 18;
+                int catX = rowX + rowW - 118;
                 if (mouseX <= favEnd) {
                     PokeStonksWarpManager.toggleFavorite(w.name);
-                } else if (mouseX >= catX && mouseX < catX + 46) {
+                } else if (mouseX >= catX && mouseX < catX + 50) {
                     PokeStonksWarpManager.cycleCategory(w.name);
-                } else if (mouseX >= delX && mouseX < delX + 14) {
-                    PokeStonksWarpManager.removeWarp(w.name);
-                } else if (mouseX >= tpX && mouseX < tpX + 60 || mouseX > favEnd) {
+                } else {
                     PokeStonksWarpManager.teleportTo(this.client, w.name);
                     this.close();
                 }
                 return true;
             }
             ry += rowH + 2;
-        }
-
-        // Barre inférieure : Ajouter un warp
-        int ax = wx + 6;
-        int nameW = winW - 12 - 58 - 64;
-        if (mouseY >= addBarY && mouseY < addBarY + 20) {
-            if (mouseX >= ax && mouseX < ax + nameW) {
-                activeField = 1;
-                return true;
-            }
-            int catBtnX = ax + nameW + 4;
-            if (mouseX >= catBtnX && mouseX < catBtnX + 54) {
-                newCategoryIdx = (newCategoryIdx + 1) % PokeStonksWarpManager.ASSIGNABLE_CATEGORIES.length;
-                return true;
-            }
-            int addBtnX = catBtnX + 58;
-            if (mouseX >= addBtnX && mouseX < addBtnX + 56 && !newWarpDraft.isBlank()) {
-                PokeStonksWarpManager.addOrUpdateWarp(newWarpDraft.trim(),
-                        PokeStonksWarpManager.ASSIGNABLE_CATEGORIES[newCategoryIdx]);
-                newWarpDraft = "";
-                return true;
-            }
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
@@ -295,16 +310,10 @@ public class PokeStonksWarpScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        if (chr >= 32 && chr != 127) {
-            if (activeField == 0 && searchDraft.length() < 32) {
-                searchDraft += chr;
-                scrollOffset = 0;
-                return true;
-            }
-            if (activeField == 1 && newWarpDraft.length() < 32 && !Character.isWhitespace(chr)) {
-                newWarpDraft += chr;
-                return true;
-            }
+        if (chr >= 32 && chr != 127 && searchDraft.length() < 32) {
+            searchDraft += chr;
+            scrollOffset = 0;
+            return true;
         }
         return super.charTyped(chr, modifiers);
     }
@@ -315,23 +324,9 @@ public class PokeStonksWarpScreen extends Screen {
             this.close();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_TAB) {
-            activeField = (activeField == 0) ? 1 : 0;
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-            if (activeField == 0 && !searchDraft.isEmpty()) {
-                searchDraft = searchDraft.substring(0, searchDraft.length() - 1);
-                scrollOffset = 0;
-            } else if (activeField == 1 && !newWarpDraft.isEmpty()) {
-                newWarpDraft = newWarpDraft.substring(0, newWarpDraft.length() - 1);
-            }
-            return true;
-        }
-        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && activeField == 1 && !newWarpDraft.isBlank()) {
-            PokeStonksWarpManager.addOrUpdateWarp(newWarpDraft.trim(),
-                    PokeStonksWarpManager.ASSIGNABLE_CATEGORIES[newCategoryIdx]);
-            newWarpDraft = "";
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !searchDraft.isEmpty()) {
+            searchDraft = searchDraft.substring(0, searchDraft.length() - 1);
+            scrollOffset = 0;
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

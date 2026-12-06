@@ -505,6 +505,7 @@ public final class PokeStonksInGameHud {
             }
             if (screen instanceof GenericContainerScreen containerScreen) {
                 PokeStonksPvSwitchOverlay.attachIfPrivateChest(client, containerScreen);
+                PokeStonksWarpManager.inspectWarpChestIfApplicable(containerScreen);
                 return;
             }
             if (screen instanceof ChatScreen) {
