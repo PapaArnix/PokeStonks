@@ -25,6 +25,11 @@ public class GtsTrackerClient implements ClientModInitializer {
 
     public static final String MOD_ID = "gts-chart-tracker";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    private static PriceHistoryRepository SHARED_REPO;
+
+    public static PriceHistoryRepository getRepository() {
+        return SHARED_REPO;
+    }
 
     private PriceHistoryRepository repository;
     private GtsScreenInspector inspector;
@@ -36,6 +41,7 @@ public class GtsTrackerClient implements ClientModInitializer {
 
         this.repository = new PriceHistoryRepository();
         this.repository.load();
+        SHARED_REPO = this.repository;
 
         this.inspector = new GtsScreenInspector();
         this.overlay = new GtsChartOverlay();

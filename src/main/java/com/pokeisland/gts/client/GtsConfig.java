@@ -56,6 +56,13 @@ public class GtsConfig {
     /** Thème visuel global du mod (GTS_BLUE, NEON_DARK, EMERALD, CRIMSON, ROYAL_GOLD). */
     public String themeId = "GTS_BLUE";
 
+    /** Positions personnalisées (décalage X/Y) et noms des 5 coffres privés (/pv). */
+    public int pvTopOffsetX = 0;
+    public int pvTopOffsetY = 0;
+    public int pvSideOffsetX = 0;
+    public int pvSideOffsetY = 0;
+    public List<String> pvVaultNames = new ArrayList<>(List.of("Coffre #1", "Coffre #2", "Coffre #3", "Coffre #4", "Coffre #5"));
+
     /** Configurations individuelles de position (x, y en ratio 0..1), échelle (scale) et activation (enabled) de chaque HUD. */
     public HudLayout timerLayout = new HudLayout(true, 1.0f, 0.0f, 1.0f);
     public HudLayout legendsLayout = new HudLayout(true, 1.0f, 0.09f, 0.9f);
@@ -176,6 +183,14 @@ public class GtsConfig {
         if (map == null) map = new MapSettings();
         map.ensureDefaults();
         if (themeId == null || themeId.isBlank()) themeId = "GTS_BLUE";
+        if (pvVaultNames == null) pvVaultNames = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            if (i >= pvVaultNames.size()) {
+                pvVaultNames.add("Coffre #" + (i + 1));
+            } else if (pvVaultNames.get(i) == null || pvVaultNames.get(i).isBlank()) {
+                pvVaultNames.set(i, "Coffre #" + (i + 1));
+            }
+        }
 
         timerLayout.scale = clamp(timerLayout.scale <= 0f ? 1.0f : timerLayout.scale, 0.5f, 1.75f);
         legendsLayout.scale = clamp(legendsLayout.scale <= 0f ? 0.9f : legendsLayout.scale, 0.5f, 1.75f);
