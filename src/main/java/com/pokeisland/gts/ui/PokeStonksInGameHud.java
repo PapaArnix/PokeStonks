@@ -33,6 +33,7 @@ import com.pokeisland.gts.hud.PokeStonksPmManager;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmConversation;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmMessage;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmPopup;
+import com.pokeisland.gts.hud.PokeStonksWarpManager;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionCategory;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionEntry;
@@ -192,11 +193,13 @@ public final class PokeStonksInGameHud {
     private static KeyBinding minimapZoomInKey;
     private static KeyBinding minimapZoomOutKey;
     private static KeyBinding openPmKey;
+    private static KeyBinding openWarpsKey;
     private static boolean openEditorPending = false;
     private static boolean openWorldMapPending = false;
     private static boolean openWaypointPending = false;
     private static boolean openWishlistPending = false;
     private static boolean openPmPending = false;
+    private static boolean openWarpsPending = false;
 
     // Zones cliquables des boutons rapides dans le ChatScreen
     private static int chatBtnX1 = -1;
@@ -215,6 +218,10 @@ public final class PokeStonksInGameHud {
     private static int chatGtsBtnY1 = -1;
     private static int chatGtsBtnX2 = -1;
     private static int chatGtsBtnY2 = -1;
+    private static int chatWarpBtnX1 = -1;
+    private static int chatWarpBtnY1 = -1;
+    private static int chatWarpBtnX2 = -1;
+    private static int chatWarpBtnY2 = -1;
 
     public static boolean isOpenWorldMapKey(int keyCode, int scanCode) {
         return openWorldMapKey != null && openWorldMapKey.matchesKey(keyCode, scanCode);
@@ -279,6 +286,13 @@ public final class PokeStonksInGameHud {
                 "category.pokestonks"
         ));
 
+        openWarpsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.pokestonks.open_warps",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_K,
+                "category.pokestonks"
+        ));
+
         // Commandes client /pokestonks, /pokehud, /pokemap, /carte, /pokewaypoint, /pokemsg
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommandManager.literal("pokemsg").executes(ctx -> {
@@ -291,6 +305,14 @@ public final class PokeStonksInGameHud {
             }));
             dispatcher.register(ClientCommandManager.literal("messagerie").executes(ctx -> {
                 openPmPending = true;
+                return 1;
+            }));
+            dispatcher.register(ClientCommandManager.literal("pokewarps").executes(ctx -> {
+                openWarpsPending = true;
+                return 1;
+            }));
+            dispatcher.register(ClientCommandManager.literal("pokewarp").executes(ctx -> {
+                openWarpsPending = true;
                 return 1;
             }));
             dispatcher.register(ClientCommandManager.literal("pokestonks").executes(ctx -> {
@@ -389,6 +411,10 @@ public final class PokeStonksInGameHud {
                 openPmPending = false;
                 client.setScreen(new PokeStonksPmScreen(null));
             }
+            if (openWarpsPending) {
+                openWarpsPending = false;
+                client.setScreen(new PokeStonksWarpScreen(null));
+            }
             while (openEditorKey.wasPressed()) {
                 client.setScreen(new PokeStonksHudEditorScreen(null));
             }
@@ -397,6 +423,9 @@ public final class PokeStonksInGameHud {
             }
             while (openPmKey.wasPressed()) {
                 client.setScreen(new PokeStonksPmScreen(null));
+            }
+            while (openWarpsKey.wasPressed()) {
+                client.setScreen(new PokeStonksWarpScreen(null));
             }
             while (newWaypointKey.wasPressed()) {
                 openQuickWaypointScreen(client);
@@ -432,6 +461,7 @@ public final class PokeStonksInGameHud {
             PokeStonksPvSwitchOverlay.onSystemMessage(raw);
             PokeStonksPmManager.onSystemOrChatMessage(raw);
             PokeStonksGtsAlertManager.onSystemMessage(raw);
+            PokeStonksWarpManager.onSystemMessage(raw);
             PokeStonksQuestTracker.onSystemMessage(message);
             return PokeStonksLegendTracker.onSystemMessage(message);
         });
@@ -440,7 +470,10 @@ public final class PokeStonksInGameHud {
                 PokeStonksPmManager.onSystemOrChatMessage(message.getString());
             }
         });
-        ClientSendMessageEvents.COMMAND.register(PokeStonksPmManager::onOutgoingCommand);
+        ClientSendMessageEvents.COMMAND.register(command -> {
+            PokeStonksPmManager.onOutgoingCommand(command);
+            PokeStonksWarpManager.onOutgoingCommand(command);
+        });
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             PokeStonksLegendTracker.reset();
@@ -491,6 +524,10 @@ public final class PokeStonksInGameHud {
                         }
                         if (mouseX >= chatGtsBtnX1 && mouseX <= chatGtsBtnX2 && mouseY >= chatGtsBtnY1 && mouseY <= chatGtsBtnY2) {
                             client.setScreen(new PokeStonksGtsManagerScreen(scr));
+                            return false;
+                        }
+                        if (mouseX >= chatWarpBtnX1 && mouseX <= chatWarpBtnX2 && mouseY >= chatWarpBtnY1 && mouseY <= chatWarpBtnY2) {
+                            client.setScreen(new PokeStonksWarpScreen(scr));
                             return false;
                         }
                         if (PokeStonksQuestTracker.handleMouseClick(mouseX, mouseY)) {
@@ -698,6 +735,7 @@ public final class PokeStonksInGameHud {
             chatMapBtnX1 = chatMapBtnY1 = chatMapBtnX2 = chatMapBtnY2 = -1;
             chatPmBtnX1 = chatPmBtnY1 = chatPmBtnX2 = chatPmBtnY2 = -1;
             chatGtsBtnX1 = chatGtsBtnY1 = chatGtsBtnX2 = chatGtsBtnY2 = -1;
+            chatWarpBtnX1 = chatWarpBtnY1 = chatWarpBtnX2 = chatWarpBtnY2 = -1;
         }
     }
 
@@ -757,6 +795,18 @@ public final class PokeStonksInGameHud {
         drawGtsWindowPanel(context, canvasBridge, uiCanvas, gtsBx, by, gtsBtnW, btnH, 6.0f);
         drawGtsPill(context, canvasBridge, uiCanvas, gtsBx + 2, by + 2, gtsBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
         context.drawText(tr, gtsLabel, gtsBx + 8, by + 5, COLOR_GOLD, true);
+
+        String warpLabel = "✦ Warps [K]";
+        int warpBtnW = tr.getWidth(warpLabel) + 16;
+        int warpBx = gtsBx + gtsBtnW + 6;
+        chatWarpBtnX1 = warpBx;
+        chatWarpBtnY1 = by;
+        chatWarpBtnX2 = warpBx + warpBtnW;
+        chatWarpBtnY2 = by + btnH;
+
+        drawGtsWindowPanel(context, canvasBridge, uiCanvas, warpBx, by, warpBtnW, btnH, 6.0f);
+        drawGtsPill(context, canvasBridge, uiCanvas, warpBx + 2, by + 2, warpBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
+        context.drawText(tr, warpLabel, warpBx + 8, by + 5, COLOR_GOLD, true);
     }
 
     /**

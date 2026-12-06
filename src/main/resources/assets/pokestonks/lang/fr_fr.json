@@ -5,5 +5,7 @@
   "key.pokestonks.open_world_map": "Ouvrir la Carte plein écran",
   "key.pokestonks.new_waypoint": "Créer un Waypoint",
   "key.pokestonks.minimap_zoom_in": "Zoom + Minimap",
-  "key.pokestonks.minimap_zoom_out": "Zoom - Minimap"
+  "key.pokestonks.minimap_zoom_out": "Zoom - Minimap",
+  "key.pokestonks.open_pm": "Ouvrir la Messagerie MP",
+  "key.pokestonks.open_warps": "Ouvrir le Menu des Warps"
 }
