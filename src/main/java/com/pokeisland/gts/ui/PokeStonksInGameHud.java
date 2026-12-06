@@ -30,6 +30,7 @@ import com.pokeisland.gts.hud.PokeStonksPlayerTracker.XpState;
 import com.pokeisland.gts.hud.PokeStonksPmManager;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmConversation;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmMessage;
+import com.pokeisland.gts.hud.PokeStonksPmManager.PmPopup;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionCategory;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionEntry;
@@ -163,6 +164,7 @@ public final class PokeStonksInGameHud {
         MONEY("Argent Serveur", false),
         PARTY_SELECTOR("Sélecteur Équipe", false),
         PRIVATE_MESSAGES("Messagerie MP", false),
+        PM_ALERT("Notif MP reçu", false),
         BATTLE_ALLY("Combat · Alliés", true),
         BATTLE_ENEMY("Combat · Adversaires", true),
         BATTLE_LOG("Combat · Journal", true),
@@ -531,6 +533,7 @@ public final class PokeStonksInGameHud {
             case MONEY -> cfg.moneyLayout;
             case PARTY_SELECTOR -> cfg.partySelectorLayout;
             case PRIVATE_MESSAGES -> cfg.pmLayout;
+            case PM_ALERT -> cfg.pmAlertLayout;
             case BATTLE_ALLY -> cfg.battleAllyLayout;
             case BATTLE_ENEMY -> cfg.battleEnemyLayout;
             case BATTLE_LOG -> cfg.battleLogLayout;
@@ -568,6 +571,7 @@ public final class PokeStonksInGameHud {
             case MONEY -> PokeStonksPlayerTracker.getMoneyInfo(false).hasData();
             case PARTY_SELECTOR -> !PokeStonksPartyTracker.getSnapshot(false).members().isEmpty();
             case PRIVATE_MESSAGES -> !PokeStonksPmManager.getConversationsSorted().isEmpty();
+            case PM_ALERT -> !PokeStonksPmManager.getActivePopups().isEmpty();
             case BATTLE_ALLY -> {
                 BattleSnapshot snap = PokeStonksBattleTracker.getSnapshot(false);
                 yield snap.inBattle() && !snap.allyActive().isEmpty();
@@ -602,6 +606,7 @@ public final class PokeStonksInGameHud {
             case MONEY -> computeMoneySize(preview);
             case PARTY_SELECTOR -> computePartySelectorSize(preview);
             case PRIVATE_MESSAGES -> computePmHudSize(preview);
+            case PM_ALERT -> computePmAlertSize(preview);
             case BATTLE_ALLY -> computeBattleSideSize(true, preview);
             case BATTLE_ENEMY -> computeBattleSideSize(false, preview);
             case BATTLE_LOG -> computeBattleLogSize(preview);
@@ -773,6 +778,7 @@ public final class PokeStonksInGameHud {
             case MONEY -> drawMoneyModule(context, tr, canvasBridge, uiCanvas, preview);
             case PARTY_SELECTOR -> drawPartySelectorModule(context, tr, canvasBridge, uiCanvas, preview);
             case PRIVATE_MESSAGES -> drawPmHudModule(context, tr, canvasBridge, uiCanvas, preview);
+            case PM_ALERT -> drawPmAlertModule(context, tr, canvasBridge, uiCanvas, preview);
             case BATTLE_ALLY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, true, preview);
             case BATTLE_ENEMY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, false, preview);
             case BATTLE_LOG -> drawBattleLogModule(context, tr, canvasBridge, uiCanvas, preview);
@@ -2244,6 +2250,59 @@ public final class PokeStonksInGameHud {
             drawScaledText(context, tr, truncate(tr, line, panelW - 16),
                     8, ry + 12.5f, 0.66f, COLOR_SUBTEXT, true);
             ry += 24;
+        }
+    }
+
+    private static int[] computePmAlertSize(boolean preview) {
+        List<PmPopup> popups = PokeStonksPmManager.getActivePopups();
+        int count = !popups.isEmpty() ? popups.size() : (preview ? 1 : 0);
+        if (count <= 0) return new int[]{210, 38};
+        return new int[]{210, count * 38 + (count - 1) * 4};
+    }
+
+    private static void drawPmAlertModule(
+            DrawContext context,
+            TextRenderer tr,
+            HudCanvasBridge canvasBridge,
+            Object uiCanvas,
+            boolean preview
+    ) {
+        List<PmPopup> popups = PokeStonksPmManager.getActivePopups();
+        boolean useSample = popups.isEmpty() && preview;
+        int count = useSample ? 1 : popups.size();
+        if (count == 0) return;
+
+        int panelW = 210;
+        int border = ((System.currentTimeMillis() / 380L) % 2L == 0L) ? COLOR_GREEN : COLOR_GOLD;
+        for (int i = 0; i < count; i++) {
+            String peer;
+            String text;
+            String timeLabel;
+            if (useSample) {
+                peer = "nohaiko";
+                text = "Salut ! Tu es dispo pour trade ?";
+                timeLabel = "18:05";
+            } else {
+                PmPopup p = popups.get(i);
+                peer = p.peerName();
+                text = p.text();
+                timeLabel = p.timeLabel();
+            }
+
+            int ry = i * 42;
+            drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, ry, panelW, 38, 8.0f);
+            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry + 4, panelW - 8, 13, 4.5f, COLOR_PILL_BG, border);
+
+            drawScaledText(context, tr, "✉ NOUVEAU MP · " + truncate(tr, peer, panelW - 102),
+                    8, ry + 7.0f, 0.72f, COLOR_GREEN, true);
+            String right = (timeLabel == null || timeLabel.isEmpty() ? "" : timeLabel + " · ") + "[M]";
+            int rw = Math.round(tr.getWidth(right) * 0.64f);
+            drawScaledText(context, tr, right, panelW - 8 - rw, ry + 7.5f, 0.64f, COLOR_GOLD, true);
+
+            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry + 19, panelW - 8, 15, 4.0f,
+                    COLOR_PILL_DARK, COLOR_PILL_BORDER);
+            drawScaledText(context, tr, truncate(tr, text, panelW - 18),
+                    8, ry + 23.0f, 0.72f, COLOR_WHITE, true);
         }
     }
 

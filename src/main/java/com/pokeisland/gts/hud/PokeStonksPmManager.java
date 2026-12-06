@@ -26,6 +26,8 @@ public final class PokeStonksPmManager {
 
     public record PmMessage(boolean outgoing, String text, long timestampMs, String timeLabel) {}
 
+    public record PmPopup(String peerName, String text, String timeLabel, long createdAtMs) {}
+
     public static final class PmConversation {
         public final String peerName;
         public final List<PmMessage> messages = new ArrayList<>();
@@ -43,7 +45,10 @@ public final class PokeStonksPmManager {
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final int MAX_MESSAGES_PER_PEER = 80;
+    private static final long POPUP_DURATION_MS = 6_500L;
+    private static final int MAX_ACTIVE_POPUPS = 2;
     private static final Map<String, PmConversation> CONVERSATIONS = new LinkedHashMap<>();
+    private static final List<PmPopup> ACTIVE_POPUPS = new ArrayList<>();
 
     // Formats courants de MP (Minecraft Vanilla / EssentialsX / Velocity / PokeIsland "갚 » [De/À Pseudo] msg")
     private static final Pattern BRACKET_ARROW = Pattern.compile(
@@ -70,6 +75,7 @@ public final class PokeStonksPmManager {
 
     public static void clear() {
         CONVERSATIONS.clear();
+        ACTIVE_POPUPS.clear();
         lastPeer = null;
     }
 
@@ -171,6 +177,14 @@ public final class PokeStonksPmManager {
         if (conv != null) {
             conv.unreadCount = 0;
         }
+        ACTIVE_POPUPS.removeIf(p -> p.peerName().equalsIgnoreCase(peerName.trim()));
+    }
+
+    public static List<PmPopup> getActivePopups() {
+        if (ACTIVE_POPUPS.isEmpty()) return List.of();
+        long now = System.currentTimeMillis();
+        ACTIVE_POPUPS.removeIf(p -> (now - p.createdAtMs()) > POPUP_DURATION_MS);
+        return ACTIVE_POPUPS;
     }
 
     public static List<PmConversation> getConversationsSorted() {
@@ -239,6 +253,10 @@ public final class PokeStonksPmManager {
 
         if (!outgoing) {
             conv.unreadCount++;
+            ACTIVE_POPUPS.add(0, new PmPopup(conv.peerName, text, timeStr, now));
+            while (ACTIVE_POPUPS.size() > MAX_ACTIVE_POPUPS) {
+                ACTIVE_POPUPS.remove(ACTIVE_POPUPS.size() - 1);
+            }
             if (notify) {
                 MinecraftClient client = MinecraftClient.getInstance();
                 if (client != null && client.getSoundManager() != null) {
