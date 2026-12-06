@@ -1,9 +1,17 @@
 package com.pokeisland.gts.hud;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.pokeisland.gts.client.GtsConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -45,10 +53,26 @@ public final class PokeStonksPmManager {
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final int MAX_MESSAGES_PER_PEER = 80;
+    private static final int MAX_CONVERSATIONS = 40;
     private static final long POPUP_DURATION_MS = 6_500L;
     private static final int MAX_ACTIVE_POPUPS = 2;
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Path HISTORY_FILE = GtsConfig.getConfigDir().resolve("pm-history.json");
     private static final Map<String, PmConversation> CONVERSATIONS = new LinkedHashMap<>();
     private static final List<PmPopup> ACTIVE_POPUPS = new ArrayList<>();
+    private static boolean loaded = false;
+
+    private static final class PmHistoryStore {
+        String lastPeer;
+        List<PmConversationData> conversations = new ArrayList<>();
+    }
+
+    private static final class PmConversationData {
+        String peerName;
+        int unreadCount;
+        long lastActivityMs;
+        List<PmMessage> messages = new ArrayList<>();
+    }
 
     // Formats courants de MP (Minecraft Vanilla / EssentialsX / Velocity / PokeIsland "갚 » [De/À Pseudo] msg")
     private static final Pattern BRACKET_ARROW = Pattern.compile(
@@ -74,9 +98,11 @@ public final class PokeStonksPmManager {
     private PokeStonksPmManager() {}
 
     public static void clear() {
+        ensureLoaded();
         CONVERSATIONS.clear();
         ACTIVE_POPUPS.clear();
         lastPeer = null;
+        save();
     }
 
     public static void onSystemOrChatMessage(String rawText) {
@@ -166,16 +192,19 @@ public final class PokeStonksPmManager {
     }
 
     public static PmConversation getOrCreateConversation(String peerName) {
+        ensureLoaded();
         if (peerName == null || peerName.isBlank()) return null;
         String key = peerName.trim().toLowerCase(Locale.ROOT);
         return CONVERSATIONS.computeIfAbsent(key, k -> new PmConversation(peerName.trim()));
     }
 
     public static void markRead(String peerName) {
+        ensureLoaded();
         if (peerName == null) return;
         PmConversation conv = CONVERSATIONS.get(peerName.trim().toLowerCase(Locale.ROOT));
-        if (conv != null) {
+        if (conv != null && conv.unreadCount > 0) {
             conv.unreadCount = 0;
+            save();
         }
         ACTIVE_POPUPS.removeIf(p -> p.peerName().equalsIgnoreCase(peerName.trim()));
     }
@@ -188,12 +217,14 @@ public final class PokeStonksPmManager {
     }
 
     public static List<PmConversation> getConversationsSorted() {
+        ensureLoaded();
         List<PmConversation> list = new ArrayList<>(CONVERSATIONS.values());
         list.sort(Comparator.comparingLong((PmConversation c) -> c.lastActivityMs).reversed());
         return list;
     }
 
     public static int getTotalUnreadCount() {
+        ensureLoaded();
         int sum = 0;
         for (PmConversation c : CONVERSATIONS.values()) {
             sum += c.unreadCount;
@@ -202,6 +233,7 @@ public final class PokeStonksPmManager {
     }
 
     public static String getLastPeer() {
+        ensureLoaded();
         return lastPeer;
     }
 
@@ -267,6 +299,61 @@ public final class PokeStonksPmManager {
                     }
                 }
             }
+        }
+        save();
+    }
+
+    private static synchronized void ensureLoaded() {
+        if (loaded) return;
+        loaded = true;
+        if (!Files.exists(HISTORY_FILE)) return;
+        try (Reader reader = Files.newBufferedReader(HISTORY_FILE, StandardCharsets.UTF_8)) {
+            PmHistoryStore store = GSON.fromJson(reader, PmHistoryStore.class);
+            if (store == null || store.conversations == null) return;
+            CONVERSATIONS.clear();
+            for (PmConversationData data : store.conversations) {
+                if (data == null || data.peerName == null || data.peerName.isBlank()) continue;
+                String key = data.peerName.trim().toLowerCase(Locale.ROOT);
+                PmConversation conv = new PmConversation(data.peerName.trim());
+                conv.unreadCount = Math.max(0, data.unreadCount);
+                conv.lastActivityMs = data.lastActivityMs;
+                if (data.messages != null) {
+                    int start = Math.max(0, data.messages.size() - MAX_MESSAGES_PER_PEER);
+                    for (int i = start; i < data.messages.size(); i++) {
+                        PmMessage msg = data.messages.get(i);
+                        if (msg != null && msg.text() != null) {
+                            conv.messages.add(msg);
+                        }
+                    }
+                }
+                CONVERSATIONS.put(key, conv);
+            }
+            lastPeer = store.lastPeer;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static synchronized void save() {
+        try {
+            Files.createDirectories(HISTORY_FILE.getParent());
+            PmHistoryStore store = new PmHistoryStore();
+            store.lastPeer = lastPeer;
+            List<PmConversation> sorted = new ArrayList<>(CONVERSATIONS.values());
+            sorted.sort(Comparator.comparingLong((PmConversation c) -> c.lastActivityMs).reversed());
+            int limit = Math.min(MAX_CONVERSATIONS, sorted.size());
+            for (int i = 0; i < limit; i++) {
+                PmConversation conv = sorted.get(i);
+                PmConversationData data = new PmConversationData();
+                data.peerName = conv.peerName;
+                data.unreadCount = conv.unreadCount;
+                data.lastActivityMs = conv.lastActivityMs;
+                data.messages.addAll(conv.messages);
+                store.conversations.add(data);
+            }
+            try (Writer writer = Files.newBufferedWriter(HISTORY_FILE, StandardCharsets.UTF_8)) {
+                GSON.toJson(store, writer);
+            }
+        } catch (Throwable ignored) {
         }
     }
 }
