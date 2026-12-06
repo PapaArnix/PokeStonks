@@ -54,7 +54,7 @@ public final class PokeStonksPmManager {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final int MAX_MESSAGES_PER_PEER = 80;
     private static final int MAX_CONVERSATIONS = 40;
-    private static final long POPUP_DURATION_MS = 6_500L;
+    public static final long POPUP_DURATION_MS = 20_000L;
     private static final int MAX_ACTIVE_POPUPS = 2;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path HISTORY_FILE = GtsConfig.getConfigDir().resolve("pm-history.json");
@@ -213,7 +213,7 @@ public final class PokeStonksPmManager {
         if (ACTIVE_POPUPS.isEmpty()) return List.of();
         long now = System.currentTimeMillis();
         ACTIVE_POPUPS.removeIf(p -> (now - p.createdAtMs()) > POPUP_DURATION_MS);
-        return ACTIVE_POPUPS;
+        return ACTIVE_POPUPS.isEmpty() ? List.of() : List.copyOf(ACTIVE_POPUPS);
     }
 
     public static List<PmConversation> getConversationsSorted() {

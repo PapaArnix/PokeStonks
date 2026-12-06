@@ -2256,8 +2256,8 @@ public final class PokeStonksInGameHud {
     private static int[] computePmAlertSize(boolean preview) {
         List<PmPopup> popups = PokeStonksPmManager.getActivePopups();
         int count = !popups.isEmpty() ? popups.size() : (preview ? 1 : 0);
-        if (count <= 0) return new int[]{210, 38};
-        return new int[]{210, count * 38 + (count - 1) * 4};
+        if (count <= 0) return new int[]{246, 26};
+        return new int[]{246, count * 26 + (count - 1) * 4};
     }
 
     private static void drawPmAlertModule(
@@ -2272,37 +2272,39 @@ public final class PokeStonksInGameHud {
         int count = useSample ? 1 : popups.size();
         if (count == 0) return;
 
-        int panelW = 210;
-        int border = ((System.currentTimeMillis() / 380L) % 2L == 0L) ? COLOR_GREEN : COLOR_GOLD;
+        int panelW = 246;
+        long now = System.currentTimeMillis();
+        int border = ((now / 380L) % 2L == 0L) ? COLOR_GREEN : COLOR_GOLD;
         for (int i = 0; i < count; i++) {
             String peer;
-            String text;
-            String timeLabel;
+            long remainingMs;
             if (useSample) {
                 peer = "nohaiko";
-                text = "Salut ! Tu es dispo pour trade ?";
-                timeLabel = "18:05";
+                remainingMs = 15_000L;
             } else {
                 PmPopup p = popups.get(i);
                 peer = p.peerName();
-                text = p.text();
-                timeLabel = p.timeLabel();
+                remainingMs = PokeStonksPmManager.POPUP_DURATION_MS - Math.max(0L, now - p.createdAtMs());
+                if (remainingMs <= 0L) continue;
             }
 
-            int ry = i * 42;
-            drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, ry, panelW, 38, 8.0f);
-            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry + 4, panelW - 8, 13, 4.5f, COLOR_PILL_BG, border);
+            int ry = i * 30;
+            drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, ry, panelW, 26, 7.0f);
+            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry + 4, panelW - 8, 15, 4.5f, COLOR_PILL_BG, border);
 
-            drawScaledText(context, tr, "✉ NOUVEAU MP · " + truncate(tr, peer, panelW - 102),
-                    8, ry + 7.0f, 0.72f, COLOR_GREEN, true);
-            String right = (timeLabel == null || timeLabel.isEmpty() ? "" : timeLabel + " · ") + "[M]";
+            int remSec = (int) Math.ceil(remainingMs / 1000.0);
+            String right = remSec + "s · [M]";
             int rw = Math.round(tr.getWidth(right) * 0.64f);
-            drawScaledText(context, tr, right, panelW - 8 - rw, ry + 7.5f, 0.64f, COLOR_GOLD, true);
+            drawScaledText(context, tr, right, panelW - 8 - rw, ry + 8.5f, 0.64f, COLOR_GOLD, true);
 
-            drawGtsPill(context, canvasBridge, uiCanvas, 4, ry + 19, panelW - 8, 15, 4.0f,
-                    COLOR_PILL_DARK, COLOR_PILL_BORDER);
-            drawScaledText(context, tr, truncate(tr, text, panelW - 18),
-                    8, ry + 23.0f, 0.72f, COLOR_WHITE, true);
+            String msg = "✉ " + peer + " vous a envoyé un nouveau message";
+            drawScaledText(context, tr, truncate(tr, msg, panelW - 18 - rw),
+                    8, ry + 8.0f, 0.72f, COLOR_WHITE, true);
+
+            float ratio = Math.max(0.0f, Math.min(1.0f, remainingMs / (float) PokeStonksPmManager.POPUP_DURATION_MS));
+            int barW = Math.max(2, Math.round((panelW - 12) * ratio));
+            context.fill(6, ry + 21, panelW - 6, ry + 23, 0xFF1A2230);
+            context.fill(6, ry + 21, 6 + barW, ry + 23, border);
         }
     }
 
