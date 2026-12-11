@@ -1028,6 +1028,7 @@ public final class PokeStonksPcSortOverlay {
 
     private static final Set<String> STANDARD_VANILLA_ASPECTS = Set.of(
             "male", "female", "genderless", "shiny", "radiant",
+            "normal", "default", "none", "base", "regular", "unknown", "starter", "partner",
             "alolan", "alola", "galarian", "galar", "hisuian", "hisui", "paldean", "paldea",
             "mega", "mega-x", "mega-y", "mega_x", "mega_y", "gmax", "gigantamax", "dynamax", "primal",
             "origin", "altered", "therian", "incarnate", "land", "sky", "attack", "defense", "speed",
@@ -1045,12 +1046,14 @@ public final class PokeStonksPcSortOverlay {
             "bloodmoon", "cornerstone", "hearthflame", "wellspring", "teal", "apex", "limited",
             "curly", "droopy", "stretchy", "two-segment", "three-segment",
             "family-of-three", "family-of-four", "roaming", "chest", "hero", "zero",
-            "combat", "blaze", "aqua", "terastal", "stellar");
+            "combat", "blaze", "aqua", "terastal", "stellar", "totem", "alpha", "boss");
 
     private static boolean isStandardVanillaAspect(String aspect) {
         if (aspect == null || aspect.isEmpty())
             return true;
         String low = aspect.toLowerCase(Locale.ROOT).trim();
+        if (low.startsWith("-"))
+            return true;
         if (STANDARD_VANILLA_ASPECTS.contains(low))
             return true;
         return low.startsWith("unown-") || low.startsWith("vivillon-") || low.startsWith("alcremie-")
@@ -1058,7 +1061,9 @@ public final class PokeStonksPcSortOverlay {
                 || low.startsWith("florges-") || low.startsWith("minior-") || low.startsWith("deerling-")
                 || low.startsWith("sawsbuck-") || low.startsWith("squawkabilly-") || low.startsWith("tatsugiri-")
                 || low.startsWith("spinda-") || low.startsWith("basculin-") || low.startsWith("maushold-")
-                || low.startsWith("dudunsparce-") || low.startsWith("region-bias-");
+                || low.startsWith("dudunsparce-") || low.startsWith("region-bias-")
+                || low.startsWith("tera-") || low.startsWith("type-") || low.startsWith("gmax-")
+                || low.startsWith("mega-") || low.startsWith("scale") || low.startsWith("size");
     }
 
     public static boolean readSkin(Object mon) {
@@ -1074,17 +1079,23 @@ public final class PokeStonksPcSortOverlay {
             if (pokeGetForcedAspectsMethod != null
                     && pokeGetForcedAspectsMethod.invoke(mon) instanceof Iterable<?> fa) {
                 for (Object a : fa) {
-                    String s = String.valueOf(a).toLowerCase(Locale.ROOT).trim();
-                    if (!s.isEmpty() && !s.equals("shiny") && !s.equals("male") && !s.equals("female")
-                            && !s.equals("genderless")) {
+                    if (!isStandardVanillaAspect(String.valueOf(a))) {
                         return true;
                     }
                 }
             }
             if (pokeGetAspectsMethod != null && pokeGetAspectsMethod.invoke(mon) instanceof Iterable<?> aspects) {
                 for (Object a : aspects) {
-                    String s = String.valueOf(a);
-                    if (!isStandardVanillaAspect(s)) {
+                    if (!isStandardVanillaAspect(String.valueOf(a))) {
+                        return true;
+                    }
+                }
+            }
+            if (pokeGetFormMethod != null && formGetNameMethod != null) {
+                Object form = pokeGetFormMethod.invoke(mon);
+                if (form != null) {
+                    Object fn = formGetNameMethod.invoke(form);
+                    if (fn != null && !isStandardVanillaAspect(fn.toString())) {
                         return true;
                     }
                 }
@@ -1094,7 +1105,8 @@ public final class PokeStonksPcSortOverlay {
                 for (Object p : props) {
                     if (p != null) {
                         String low = p.toString().toLowerCase(Locale.ROOT);
-                        if (!low.contains("shiny") && !low.contains("gender")) {
+                        if (low.contains("skin") || low.contains("cosmetic") || low.contains("customtexture")
+                                || low.contains("custom_texture")) {
                             return true;
                         }
                     }
@@ -1284,7 +1296,8 @@ public final class PokeStonksPcSortOverlay {
     public static int readTotalIv(Object mon) {
         int[] ivs = readAllIvs(mon);
         int sum = 0;
-        for (int v : ivs) sum += v;
+        for (int v : ivs)
+            sum += v;
         return sum;
     }
 
@@ -1298,14 +1311,16 @@ public final class PokeStonksPcSortOverlay {
 
     private static int[] readStatArray(Object mon, Method getter) {
         int[] out = new int[6]; // 0=HP, 1=ATK, 2=DEF, 3=SPA, 4=SPD, 5=SPE
-        if (mon == null || getter == null) return out;
+        if (mon == null || getter == null)
+            return out;
         try {
             Object container = getter.invoke(mon);
             if (container instanceof Iterable<?> it) {
                 for (Object entry : it) {
                     if (entry instanceof java.util.Map.Entry<?, ?> me && me.getValue() instanceof Number n) {
                         int idx = mapStatIndex(me.getKey());
-                        if (idx >= 0) out[idx] = n.intValue();
+                        if (idx >= 0)
+                            out[idx] = n.intValue();
                     }
                 }
             }
@@ -1315,22 +1330,32 @@ public final class PokeStonksPcSortOverlay {
     }
 
     private static int mapStatIndex(Object statKey) {
-        if (statKey == null) return -1;
+        if (statKey == null)
+            return -1;
         String id = "";
         try {
             if (statGetShowdownIdMethod != null) {
                 Object r = statGetShowdownIdMethod.invoke(statKey);
-                if (r != null) id = r.toString().toLowerCase(Locale.ROOT);
+                if (r != null)
+                    id = r.toString().toLowerCase(Locale.ROOT);
             }
         } catch (Throwable ignored) {
         }
-        if (id.isEmpty()) id = statKey.toString().toLowerCase(Locale.ROOT);
-        if (id.equals("hp") || id.contains("hp")) return 0;
-        if (id.equals("atk") || id.equals("attack")) return 1;
-        if (id.equals("def") || id.equals("defence") || id.equals("defense")) return 2;
-        if (id.equals("spa") || id.contains("special_attack") || id.contains("spatk")) return 3;
-        if (id.equals("spd") || id.contains("special_defence") || id.contains("special_defense") || id.contains("spdef")) return 4;
-        if (id.equals("spe") || id.equals("speed")) return 5;
+        if (id.isEmpty())
+            id = statKey.toString().toLowerCase(Locale.ROOT);
+        if (id.equals("hp") || id.contains("hp"))
+            return 0;
+        if (id.equals("atk") || id.equals("attack"))
+            return 1;
+        if (id.equals("def") || id.equals("defence") || id.equals("defense"))
+            return 2;
+        if (id.equals("spa") || id.contains("special_attack") || id.contains("spatk"))
+            return 3;
+        if (id.equals("spd") || id.contains("special_defence") || id.contains("special_defense")
+                || id.contains("spdef"))
+            return 4;
+        if (id.equals("spe") || id.equals("speed"))
+            return 5;
         return -1;
     }
 
@@ -1339,7 +1364,8 @@ public final class PokeStonksPcSortOverlay {
             Object sp = pokeGetSpeciesMethod.invoke(mon);
             if (sp != null && speciesGetNameMethod != null) {
                 Object n = speciesGetNameMethod.invoke(sp);
-                if (n != null) return n.toString().toLowerCase(Locale.ROOT).trim();
+                if (n != null)
+                    return n.toString().toLowerCase(Locale.ROOT).trim();
             }
         } catch (Throwable ignored) {
         }
@@ -1352,9 +1378,12 @@ public final class PokeStonksPcSortOverlay {
                 Object nat = pokeGetNatureMethod.invoke(mon);
                 if (nat != null && natureGetDisplayNameMethod != null) {
                     Object dn = natureGetDisplayNameMethod.invoke(nat);
-                    if (dn instanceof String s) return net.minecraft.client.resource.language.I18n.translate(s);
-                    if (dn instanceof net.minecraft.text.Text t) return t.getString();
-                    if (dn != null) return dn.toString();
+                    if (dn instanceof String s)
+                        return net.minecraft.client.resource.language.I18n.translate(s);
+                    if (dn instanceof net.minecraft.text.Text t)
+                        return t.getString();
+                    if (dn != null)
+                        return dn.toString();
                 }
             }
         } catch (Throwable ignored) {
@@ -1369,12 +1398,15 @@ public final class PokeStonksPcSortOverlay {
                 if (ab != null) {
                     if (abilityGetDisplayNameMethod != null) {
                         Object dn = abilityGetDisplayNameMethod.invoke(ab);
-                        if (dn instanceof String s) return net.minecraft.client.resource.language.I18n.translate(s);
-                        if (dn instanceof net.minecraft.text.Text t) return t.getString();
+                        if (dn instanceof String s)
+                            return net.minecraft.client.resource.language.I18n.translate(s);
+                        if (dn instanceof net.minecraft.text.Text t)
+                            return t.getString();
                     }
                     if (abilityGetNameMethod != null) {
                         Object n = abilityGetNameMethod.invoke(ab);
-                        if (n != null) return n.toString();
+                        if (n != null)
+                            return n.toString();
                     }
                 }
             }
@@ -1389,7 +1421,8 @@ public final class PokeStonksPcSortOverlay {
                 Object ab = pokeGetAbilityMethod.invoke(mon);
                 if (ab != null) {
                     Object n = abilityGetNameMethod.invoke(ab);
-                    if (n != null) return n.toString().toLowerCase(Locale.ROOT).trim();
+                    if (n != null)
+                        return n.toString().toLowerCase(Locale.ROOT).trim();
                 }
             }
         } catch (Throwable ignored) {
