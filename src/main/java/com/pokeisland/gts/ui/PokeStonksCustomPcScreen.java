@@ -1,12 +1,19 @@
 package com.pokeisland.gts.ui;
 
 import com.pokeisland.gts.client.GtsConfig;
+import com.pokeisland.gts.client.GtsTrackerClient;
+import com.pokeisland.gts.data.NormalizedKey;
+import com.pokeisland.gts.data.PriceHistoryRepository;
+import com.pokeisland.gts.data.PriceHistoryRepository.PriceStats;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager;
 import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
 import com.pokeisland.gts.ui.PokeStonksPcSortOverlay.BoxRule;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Constructor;
@@ -70,6 +77,10 @@ public class PokeStonksCustomPcScreen extends Screen {
     private static Method releasePcPktSendM;
     private static Constructor<?> unlinkPktCtor;
     private static Method unlinkPktSendM;
+    private static Method pokeAsRenderableM;
+    private static Method drawProfilePokemonM;
+    private static Object poseTypeProfile;
+    private static Object floatingStateInstance;
 
     public PokeStonksCustomPcScreen(Object pc, Object party) {
         super(Text.literal("PokéStonks - PC"));
@@ -301,34 +312,79 @@ public class PokeStonksCustomPcScreen extends Screen {
             Object focusMon = hoveredMon != null ? hoveredMon
                     : (selUuid != null ? (selIsParty ? getPartyPokemon(selSlot) : getPcPokemon(selBox, selSlot)) : null);
             if (focusMon != null) {
-                int fy = sbY + 20;
-                int fh = bodyY + bodyH - 5 - fy;
+                int fy = sbY + 18;
+                int fh = bodyY + bodyH - 4 - fy;
                 drawGtsPill(context, bridge, uiCanvas, sbX, fy, sbW, fh, 5.0f, COLOR_PILL_DARK, theme.accent);
-                drawPokemonIcon(context, focusMon, readUuid(focusMon), sbX + 3, fy + 3, 1.25f);
-                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, readName(focusMon), sbW - 26),
-                        sbX + 24, fy + 6, 0.72f, readShiny(focusMon) ? COLOR_GOLD : COLOR_WHITE, true);
+
+                // Cadre 3D du Pokémon (38x38) à gauche + Infos principales à droite
+                int box3d = 38;
+                int bx3 = sbX + 4;
+                int by3 = fy + 4;
+                context.fill(bx3, by3, bx3 + box3d, by3 + box3d, 0xCC051122);
+                drawRectBorder(context, bx3, by3, box3d, box3d, theme.pillBorder);
+                drawPokemon3dOrLarge(context, focusMon, readUuid(focusMon), bx3, by3, box3d, delta);
+
+                int tx = bx3 + box3d + 4;
+                int tw = sbW - box3d - 11;
+                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, readName(focusMon), tw),
+                        tx, fy + 5, 0.70f, readShiny(focusMon) ? COLOR_GOLD : COLOR_WHITE, true);
                 drawScaledText(context, this.textRenderer, "Nv." + readLevel(focusMon) + " · " + readPrimaryType(focusMon),
-                        sbX + 24, fy + 15, 0.62f, COLOR_SUBTEXT, true);
-                int ivSum = readTotalIv(focusMon);
-                int ivPct = Math.round(ivSum * 100.0f / 186.0f);
-                drawScaledText(context, this.textRenderer, "IVs: " + ivPct + "% (" + ivSum + "/186)",
-                        sbX + 6, fy + 28, 0.64f, COLOR_GREEN, true);
+                        tx, fy + 14, 0.58f, COLOR_SUBTEXT, true);
+                String natAb = readNatureLabel(focusMon);
+                String ab = readAbilityLabel(focusMon);
+                if (!ab.isEmpty()) natAb = natAb.isEmpty() ? ab : (natAb + " · " + ab);
+                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, natAb, tw),
+                        tx, fy + 22, 0.54f, COLOR_WHITE, true);
 
                 String badges = buildBadgeLine(focusMon);
                 if (!badges.isEmpty()) {
-                    drawScaledText(context, this.textRenderer, badges, sbX + 6, fy + 38, 0.62f, COLOR_GOLD, true);
+                    drawScaledText(context, this.textRenderer, truncate(this.textRenderer, badges, tw),
+                            tx, fy + 31, 0.55f, COLOR_GOLD, true);
                 }
 
+                // Tableau complet IVs / EVs (6 stats en 2 colonnes)
+                int[] ivs = readAllIvs(focusMon);
+                int[] evs = readAllEvs(focusMon);
+                int ivSum = 0;
+                int evSum = 0;
+                for (int k = 0; k < 6; k++) {
+                    ivSum += ivs[k];
+                    evSum += evs[k];
+                }
+                int ivPct = Math.round(ivSum * 100.0f / 186.0f);
+                int statY = by3 + box3d + 4;
+                drawScaledText(context, this.textRenderer,
+                        "IV " + ivPct + "% (" + ivSum + ") · EV " + evSum + "/510",
+                        sbX + 5, statY, 0.57f, COLOR_GREEN, true);
+
+                String[] statNames = {"PV", "Atq", "Déf", "AtqS", "DéfS", "Vit"};
+                int col2X = sbX + sbW / 2 + 2;
+                for (int r = 0; r < 3; r++) {
+                    int ry = statY + 9 + r * 8;
+                    int idxL = r * 2;
+                    int idxR = r * 2 + 1;
+                    drawScaledText(context, this.textRenderer,
+                            statNames[idxL] + " " + ivs[idxL] + "/" + evs[idxL],
+                            sbX + 5, ry, 0.54f, ivs[idxL] >= 31 ? COLOR_GOLD : COLOR_WHITE, true);
+                    drawScaledText(context, this.textRenderer,
+                            statNames[idxR] + " " + ivs[idxR] + "/" + evs[idxR],
+                            col2X, ry, 0.54f, ivs[idxR] >= 31 ? COLOR_GOLD : COLOR_WHITE, true);
+                }
+
+                // Prix de vente GTS (30j)
+                int priceY = statY + 35;
+                drawGtsPriceSummary(context, focusMon, sbX + 5, priceY, sbW - 10);
+
                 // Bouton Relâcher si un Pokémon du PC est sélectionné
-                if (!selIsParty && selUuid != null && fh >= 68) {
-                    int relY = fy + fh - 18;
-                    drawBtn(context, bridge, uiCanvas, sbX + 4, relY, sbW - 8, 14,
+                if (!selIsParty && selUuid != null && fh >= 112) {
+                    int relY = fy + fh - 16;
+                    drawBtn(context, bridge, uiCanvas, sbX + 4, relY, sbW - 8, 13,
                             confirmRelease ? "⚠ Confirmer Relâcher" : "Relâcher Pokémon", mouseX, mouseY, false);
                 }
             } else {
                 drawScaledText(context, this.textRenderer, "Survole ou clique un Pokémon",
                         sbX + 2, sbY + 24, 0.62f, COLOR_MUTED, true);
-                drawScaledText(context, this.textRenderer, "pour voir ses stats ou le déplacer.",
+                drawScaledText(context, this.textRenderer, "pour voir ses stats 3D & prix GTS.",
                         sbX + 2, sbY + 33, 0.62f, COLOR_MUTED, true);
             }
         }
@@ -360,6 +416,75 @@ public class PokeStonksCustomPcScreen extends Screen {
         context.fill(sx + 1, sy + 1, sx + sw - 1, sy + sh - 1, (alphaFill << 24) | (color & 0x00FFFFFF));
         drawRectBorder(context, sx, sy, sw, sh, (alphaBorder << 24) | (color & 0x00FFFFFF));
         drawScaledText(context, this.textRenderer, badge, sx + 2, sy + 1.5f, 0.62f, color, true);
+    }
+
+    private void drawPokemon3dOrLarge(DrawContext context, Object mon, UUID uid, int x, int y, int boxSize, float partialTicks) {
+        if (drawProfilePokemonM != null && pokeAsRenderableM != null && poseTypeProfile != null && floatingStateInstance != null) {
+            try {
+                Object renderable = pokeAsRenderableM.invoke(mon);
+                if (renderable != null) {
+                    float yawDeg = 215.0f + (float) ((System.currentTimeMillis() % 7200L) / 7200.0 * 360.0);
+                    Quaternionf rot = new Quaternionf().rotationXYZ(
+                            (float) Math.toRadians(13.0),
+                            (float) Math.toRadians(yawDeg),
+                            (float) Math.PI
+                    );
+                    context.enableScissor(x + 1, y + 1, x + boxSize - 1, y + boxSize - 1);
+                    MatrixStack ms = context.getMatrices();
+                    ms.push();
+                    ms.translate(x + boxSize / 2.0f, y + boxSize - 5.0f, 100.0f);
+                    drawProfilePokemonM.invoke(
+                            null,
+                            renderable,
+                            ms,
+                            rot,
+                            poseTypeProfile,
+                            floatingStateInstance,
+                            partialTicks,
+                            14.0f,
+                            true,
+                            false,
+                            1.0f, 1.0f, 1.0f, 1.0f,
+                            0.0f, 0.0f
+                    );
+                    ms.pop();
+                    context.disableScissor();
+                    return;
+                }
+            } catch (Throwable ignored) {
+                try {
+                    context.disableScissor();
+                } catch (Throwable ignored2) {
+                }
+            }
+        }
+        float scale = 2.0f;
+        int px = Math.round(16 * scale);
+        drawPokemonIcon(context, mon, uid, x + (boxSize - px) / 2.0f, y + (boxSize - px) / 2.0f, scale);
+    }
+
+    private void drawGtsPriceSummary(DrawContext context, Object mon, int x, int y, int maxW) {
+        PriceHistoryRepository repo = GtsTrackerClient.getRepository();
+        if (repo == null) {
+            drawScaledText(context, this.textRenderer, "GTS: Historique indisponible", x, y, 0.55f, COLOR_MUTED, true);
+            return;
+        }
+        String species = readSpeciesKey(mon);
+        boolean shiny = readShiny(mon);
+        String ability = readAbilityRawName(mon);
+        PriceStats stats = repo.getStats30Days(NormalizedKey.forPokemon(species, shiny, ability));
+        if (stats == null || !stats.hasData()) {
+            stats = repo.getStats30Days(NormalizedKey.forPokemon(species, shiny, "default"));
+        }
+        if (stats == null || !stats.hasData()) {
+            drawScaledText(context, this.textRenderer, "GTS 30j: Aucune vente vue", x, y, 0.56f, COLOR_MUTED, true);
+            return;
+        }
+        String moy = "GTS Moy: " + PokeStonksGtsAlertManager.formatMoney(stats.average30d());
+        String minMax = "Min " + PokeStonksGtsAlertManager.formatMoney(stats.min30d())
+                + " · Max " + PokeStonksGtsAlertManager.formatMoney(stats.max30d());
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, moy, maxW), x, y, 0.58f, COLOR_GOLD, true);
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, minMax, maxW), x, y + 8, 0.53f, COLOR_SUBTEXT, true);
     }
 
     private void drawPokemonIcon(DrawContext context, Object mon, UUID uid, float x, float y, float scale) {
@@ -506,11 +631,11 @@ public class PokeStonksCustomPcScreen extends Screen {
 
         // Bouton Relâcher
         if (searchQuery.isBlank() && !selIsParty && selUuid != null) {
-            int fy = sbY + 20;
-            int fh = bodyY + bodyH - 5 - fy;
-            if (fh >= 68) {
-                int relY = fy + fh - 18;
-                if (mouseX >= sbX + 4 && mouseX < sbX + sbW - 4 && mouseY >= relY && mouseY < relY + 14) {
+            int fy = sbY + 18;
+            int fh = bodyY + bodyH - 4 - fy;
+            if (fh >= 112) {
+                int relY = fy + fh - 16;
+                if (mouseX >= sbX + 4 && mouseX < sbX + sbW - 4 && mouseY >= relY && mouseY < relY + 13) {
                     if (!confirmRelease) {
                         confirmRelease = true;
                     } else {
@@ -799,6 +924,20 @@ public class PokeStonksCustomPcScreen extends Screen {
             Class<?> unlinkCls = Class.forName("com.cobblemon.mod.common.net.messages.server.storage.pc.UnlinkPlayerFromPCPacket");
             unlinkPktCtor = unlinkCls.getConstructor();
             unlinkPktSendM = unlinkCls.getMethod("sendToServer");
+
+            pokeAsRenderableM = pokeClass.getMethod("asRenderablePokemon");
+            Class<?> renderableCls = Class.forName("com.cobblemon.mod.common.pokemon.RenderablePokemon");
+            Class<?> poseCls = Class.forName("com.cobblemon.mod.common.entity.PoseType");
+            Class<?> posableStateCls = Class.forName("com.cobblemon.mod.common.client.render.models.blockbench.PosableState");
+            Class<?> floatingStateCls = Class.forName("com.cobblemon.mod.common.client.render.models.blockbench.FloatingState");
+            Class<?> guiUtilsCls = Class.forName("com.cobblemon.mod.common.client.gui.PokemonGuiUtilsKt");
+
+            poseTypeProfile = Enum.valueOf((Class<? extends Enum>) poseCls, "PROFILE");
+            floatingStateInstance = floatingStateCls.getConstructor().newInstance();
+            drawProfilePokemonM = guiUtilsCls.getMethod("drawProfilePokemon",
+                    renderableCls, MatrixStack.class, Quaternionf.class, poseCls, posableStateCls,
+                    float.class, float.class, boolean.class, boolean.class,
+                    float.class, float.class, float.class, float.class, float.class, float.class);
         } catch (Throwable ignored) {
         }
     }
