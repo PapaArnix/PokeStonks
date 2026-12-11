@@ -680,10 +680,14 @@ public final class PokeStonksPcSortOverlay {
         boolean shiny = readShiny(mon);
         boolean leg = readLegendary(mon);
         int ivs = readTotalIv(mon);
+        int dex = readDex(mon);
+        String dexStr = String.valueOf(dex);
+        String dexPad = String.format(Locale.ROOT, "%04d", dex);
         for (String rawT : terms) {
             String t = normalizeSearch(rawT);
             if (t.isEmpty())
                 continue;
+            String numT = t.startsWith("#") ? t.substring(1).trim() : t;
             if ("shiny".equals(t) || "chromatique".equals(t)) {
                 if (!shiny)
                     return false;
@@ -692,6 +696,9 @@ public final class PokeStonksPcSortOverlay {
                     return false;
             } else if ("6iv".equals(t) || "parfait".equals(t)) {
                 if (ivs < 186)
+                    return false;
+            } else if (!numT.isEmpty() && numT.chars().allMatch(Character::isDigit)) {
+                if (!dexStr.equals(numT) && !dexStr.startsWith(numT) && !dexPad.contains(numT))
                     return false;
             } else {
                 if (!name.contains(t) && !type.contains(t))

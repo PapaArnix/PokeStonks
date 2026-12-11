@@ -181,7 +181,7 @@ public class PokeStonksCustomPcScreen extends Screen {
         int sbW = leftW - 10;
         drawGtsPill(context, bridge, uiCanvas, sbX, sbY, sbW, 15, 4.0f, COLOR_PILL_DARK,
                 searchFocused ? theme.accent : COLOR_PILL_BORDER);
-        String qVis = searchQuery.isEmpty() && !searchFocused ? "🔍 Nom, type, shiny..." : searchQuery;
+        String qVis = searchQuery.isEmpty() && !searchFocused ? "🔍 Nom, #num, shiny..." : searchQuery;
         if (searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) qVis += "_";
         drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qVis, sbW - 14),
                 sbX + 4, sbY + 4.5f, 0.66f, searchQuery.isEmpty() && !searchFocused ? COLOR_MUTED : COLOR_WHITE, true);
@@ -206,7 +206,7 @@ public class PokeStonksCustomPcScreen extends Screen {
                     String tag = "B" + (hit.box() + 1) + "·" + (hit.slot() + 1);
                     int tw = Math.round(this.textRenderer.getWidth(tag) * 0.60f);
                     drawScaledText(context, this.textRenderer, tag, sbX + sbW - 3 - tw, ry + 4, 0.60f, theme.accent, true);
-                    String lbl = (hit.shiny() ? "✦ " : "") + hit.name() + " " + hit.level();
+                    String lbl = "#" + readDex(hit.mon()) + " " + (hit.shiny() ? "✦ " : "") + hit.name() + " " + hit.level();
                     drawScaledText(context, this.textRenderer, truncate(this.textRenderer, lbl, sbW - tw - 7),
                             sbX + 3, ry + 4, 0.64f, hit.shiny() ? COLOR_GOLD : COLOR_WHITE, true);
                 }
@@ -260,10 +260,14 @@ public class PokeStonksCustomPcScreen extends Screen {
                         sy + (slotSize - iconPx) / 2.0f - 1.5f,
                         iconScale);
 
-                // Niveau en bas
+                // Niveau à gauche + Numéro Pokédex à droite
                 String lvl = "N." + readLevel(mon);
-                drawScaledText(context, this.textRenderer, lvl, sx + 2, sy + slotSize - 7, 0.56f,
+                drawScaledText(context, this.textRenderer, lvl, sx + 2, sy + slotSize - 7, 0.52f,
                         matchesSearch ? COLOR_WHITE : COLOR_MUTED, true);
+                String dexStr = "#" + readDex(mon);
+                int dw = Math.round(this.textRenderer.getWidth(dexStr) * 0.48f);
+                drawScaledText(context, this.textRenderer, dexStr, sx + slotSize - 2 - dw, sy + slotSize - 7, 0.48f,
+                        matchesSearch ? COLOR_SUBTEXT : COLOR_MUTED, true);
             }
         }
 
@@ -298,8 +302,8 @@ public class PokeStonksCustomPcScreen extends Screen {
                 drawPokemonIcon(context, mon, uid, pSlotX + 1.5f, pSlotY + (pSlotH - 19) / 2.0f, 1.18f);
                 drawScaledText(context, this.textRenderer, truncate(this.textRenderer, readName(mon), pSlotW - 22),
                         pSlotX + 20, pSlotY + 5, 0.62f, readShiny(mon) ? COLOR_GOLD : COLOR_WHITE, true);
-                drawScaledText(context, this.textRenderer, "Nv." + readLevel(mon),
-                        pSlotX + 20, pSlotY + 14, 0.58f, COLOR_SUBTEXT, true);
+                drawScaledText(context, this.textRenderer, "Nv." + readLevel(mon) + " · #" + readDex(mon),
+                        pSlotX + 20, pSlotY + 14, 0.54f, COLOR_SUBTEXT, true);
             } else {
                 drawScaledText(context, this.textRenderer, "Vide", pSlotX + 26, pSlotY + (pSlotH - 6) / 2.0f, 0.60f, COLOR_MUTED, true);
             }
@@ -326,8 +330,9 @@ public class PokeStonksCustomPcScreen extends Screen {
                 int tw = sbW - box3d - 11;
                 drawScaledText(context, this.textRenderer, truncate(this.textRenderer, readName(focusMon), tw),
                         tx, fy + 5, 0.70f, readShiny(focusMon) ? COLOR_GOLD : COLOR_WHITE, true);
-                drawScaledText(context, this.textRenderer, "Nv." + readLevel(focusMon) + " · " + readPrimaryType(focusMon),
-                        tx, fy + 14, 0.58f, COLOR_SUBTEXT, true);
+                drawScaledText(context, this.textRenderer,
+                        "#" + readDex(focusMon) + " · Nv." + readLevel(focusMon) + " · " + readPrimaryType(focusMon),
+                        tx, fy + 14, 0.56f, COLOR_SUBTEXT, true);
                 String natAb = readNatureLabel(focusMon);
                 String ab = readAbilityLabel(focusMon);
                 if (!ab.isEmpty()) natAb = natAb.isEmpty() ? ab : (natAb + " · " + ab);
@@ -795,6 +800,15 @@ public class PokeStonksCustomPcScreen extends Screen {
     private boolean matchesQuery(Object mon, String normQ) {
         if (normalize(readName(mon)).contains(normQ)) return true;
         if (normalize(readPrimaryType(mon)).contains(normQ)) return true;
+        String numQ = normQ.startsWith("#") ? normQ.substring(1).trim() : normQ;
+        if (!numQ.isEmpty() && numQ.chars().allMatch(Character::isDigit)) {
+            int dex = readDex(mon);
+            String dexStr = String.valueOf(dex);
+            String padded = String.format(Locale.ROOT, "%04d", dex);
+            if (dexStr.equals(numQ) || dexStr.startsWith(numQ) || padded.contains(numQ)) {
+                return true;
+            }
+        }
         if (normQ.contains("shiny") && readShiny(mon)) return true;
         if ((normQ.contains("leg") || normQ.contains("myth")) && readLegendary(mon)) return true;
         if (normQ.contains("skin") && readSkin(mon)) return true;
