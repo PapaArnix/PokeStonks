@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.pokeisland.gts.ui.PokeStonksInGameHud.*;
@@ -151,6 +152,8 @@ public final class PokeStonksPcSortOverlay {
     private static Method pokeGetForcedAspectsMethod;
     private static Method pokeGetFormMethod;
     private static Method pokeGetPersistentDataMethod;
+    private static Method pokeGetCosmeticItemMethod;
+    private static Method pokeGetCustomPropertiesMethod;
     private static Method formGetNameMethod;
     private static Method boxSlotGetPokemonMethod;
     private static Method speciesGetDexMethod;
@@ -943,12 +946,52 @@ public final class PokeStonksPcSortOverlay {
         }
     }
 
+    private static final Set<String> STANDARD_VANILLA_ASPECTS = Set.of(
+            "male", "female", "genderless", "shiny", "radiant",
+            "alolan", "alola", "galarian", "galar", "hisuian", "hisui", "paldean", "paldea",
+            "mega", "mega-x", "mega-y", "mega_x", "mega_y", "gmax", "gigantamax", "dynamax", "primal",
+            "origin", "altered", "therian", "incarnate", "land", "sky", "attack", "defense", "speed",
+            "plant", "sandy", "trash", "heat", "wash", "frost", "fan", "mow",
+            "sunny", "rainy", "snowy", "overcast", "sunshine", "west", "east",
+            "red-striped", "blue-striped", "white-striped", "zen", "standard",
+            "spring", "summer", "autumn", "winter", "resolute", "ordinary", "aria", "pirouette",
+            "blade", "shield", "active", "neutral", "average", "small", "large", "super",
+            "10-percent", "50-percent", "complete", "unbound", "confined",
+            "pom-pom", "pau", "sensu", "baile", "midday", "midnight", "dusk", "solo", "school",
+            "meteor", "red", "orange", "yellow", "green", "blue", "indigo", "violet",
+            "busted", "disguised", "ultra", "original", "ash", "eternal", "crowned", "eternamax",
+            "single-strike", "rapid-strike", "ice", "noice", "full-belly", "hangry", "amped", "low-key",
+            "phony", "antique", "artisan", "masterpiece", "unremarkable", "counterfeit", "dada",
+            "bloodmoon", "cornerstone", "hearthflame", "wellspring", "teal", "apex", "limited",
+            "curly", "droopy", "stretchy", "two-segment", "three-segment",
+            "family-of-three", "family-of-four", "roaming", "chest", "hero", "zero",
+            "combat", "blaze", "aqua", "terastal", "stellar"
+    );
+
+    private static boolean isStandardVanillaAspect(String aspect) {
+        if (aspect == null || aspect.isEmpty()) return true;
+        String low = aspect.toLowerCase(Locale.ROOT).trim();
+        if (STANDARD_VANILLA_ASPECTS.contains(low)) return true;
+        return low.startsWith("unown-") || low.startsWith("vivillon-") || low.startsWith("alcremie-")
+                || low.startsWith("furfrou-") || low.startsWith("flabebe-") || low.startsWith("floette-")
+                || low.startsWith("florges-") || low.startsWith("minior-") || low.startsWith("deerling-")
+                || low.startsWith("sawsbuck-") || low.startsWith("squawkabilly-") || low.startsWith("tatsugiri-")
+                || low.startsWith("spinda-") || low.startsWith("basculin-") || low.startsWith("maushold-")
+                || low.startsWith("dudunsparce-") || low.startsWith("region-bias-");
+    }
+
     public static boolean readSkin(Object mon) {
         if (readFusion(mon)) return false;
         try {
+            if (pokeGetCosmeticItemMethod != null) {
+                Object stack = pokeGetCosmeticItemMethod.invoke(mon);
+                if (stack instanceof net.minecraft.item.ItemStack is && !is.isEmpty()) {
+                    return true;
+                }
+            }
             if (pokeGetForcedAspectsMethod != null && pokeGetForcedAspectsMethod.invoke(mon) instanceof Iterable<?> fa) {
                 for (Object a : fa) {
-                    String s = String.valueOf(a).toLowerCase(Locale.ROOT);
+                    String s = String.valueOf(a).toLowerCase(Locale.ROOT).trim();
                     if (!s.isEmpty() && !s.equals("shiny") && !s.equals("male") && !s.equals("female") && !s.equals("genderless")) {
                         return true;
                     }
@@ -956,13 +999,19 @@ public final class PokeStonksPcSortOverlay {
             }
             if (pokeGetAspectsMethod != null && pokeGetAspectsMethod.invoke(mon) instanceof Iterable<?> aspects) {
                 for (Object a : aspects) {
-                    String s = String.valueOf(a).toLowerCase(Locale.ROOT);
-                    if (s.contains("skin") || s.contains("custom") || s.contains("cosmetic")
-                            || s.contains("texture") || s.contains("halloween") || s.contains("christmas")
-                            || s.contains("noel") || s.contains("summer") || s.contains("easter")
-                            || s.contains("valentine") || s.contains("shadow") || s.contains("sakura")
-                            || s.contains("pokeisland") || s.contains("event") || s.contains("neon")) {
+                    String s = String.valueOf(a);
+                    if (!isStandardVanillaAspect(s)) {
                         return true;
+                    }
+                }
+            }
+            if (pokeGetCustomPropertiesMethod != null && pokeGetCustomPropertiesMethod.invoke(mon) instanceof Iterable<?> props) {
+                for (Object p : props) {
+                    if (p != null) {
+                        String low = p.toString().toLowerCase(Locale.ROOT);
+                        if (!low.contains("shiny") && !low.contains("gender")) {
+                            return true;
+                        }
                     }
                 }
             }
@@ -970,7 +1019,7 @@ public final class PokeStonksPcSortOverlay {
                 Object nbt = pokeGetPersistentDataMethod.invoke(mon);
                 if (nbt != null) {
                     String low = nbt.toString().toLowerCase(Locale.ROOT);
-                    if (low.contains("skin") || low.contains("cosmetic") || low.contains("customtexture")) {
+                    if (low.contains("skin") || low.contains("cosmetic") || low.contains("customtexture") || low.contains("custom_texture")) {
                         return true;
                     }
                 }
@@ -1214,6 +1263,8 @@ public final class PokeStonksPcSortOverlay {
             pokeGetForcedAspectsMethod = pokeClass.getMethod("getForcedAspects");
             pokeGetFormMethod = pokeClass.getMethod("getForm");
             pokeGetPersistentDataMethod = pokeClass.getMethod("getPersistentData");
+            pokeGetCosmeticItemMethod = pokeClass.getMethod("getCosmeticItem");
+            pokeGetCustomPropertiesMethod = pokeClass.getMethod("getCustomProperties");
 
             Class<?> formClass = Class.forName("com.cobblemon.mod.common.pokemon.FormData");
             formGetNameMethod = formClass.getMethod("getName");

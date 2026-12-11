@@ -244,7 +244,12 @@ public class PokeStonksCustomPcScreen extends Screen {
 
             if (mon != null) {
                 drawSpecialHighlight(context, sx, sy, slotSize, slotSize, mon, pulse, matchesSearch);
-                drawPokemonIcon(context, mon, uid, sx + (slotSize - 16) / 2, sy + (slotSize - 16) / 2 - 2);
+                float iconScale = 1.45f;
+                int iconPx = Math.round(16 * iconScale);
+                drawPokemonIcon(context, mon, uid,
+                        sx + (slotSize - iconPx) / 2.0f,
+                        sy + (slotSize - iconPx) / 2.0f - 1.5f,
+                        iconScale);
 
                 // Niveau en bas
                 String lvl = "N." + readLevel(mon);
@@ -281,7 +286,7 @@ public class PokeStonksCustomPcScreen extends Screen {
 
             if (mon != null) {
                 drawSpecialHighlight(context, pSlotX, pSlotY, pSlotW, pSlotH, mon, pulse, true);
-                drawPokemonIcon(context, mon, uid, pSlotX + 2, pSlotY + (pSlotH - 16) / 2);
+                drawPokemonIcon(context, mon, uid, pSlotX + 1.5f, pSlotY + (pSlotH - 19) / 2.0f, 1.18f);
                 drawScaledText(context, this.textRenderer, truncate(this.textRenderer, readName(mon), pSlotW - 22),
                         pSlotX + 20, pSlotY + 5, 0.62f, readShiny(mon) ? COLOR_GOLD : COLOR_WHITE, true);
                 drawScaledText(context, this.textRenderer, "Nv." + readLevel(mon),
@@ -299,7 +304,7 @@ public class PokeStonksCustomPcScreen extends Screen {
                 int fy = sbY + 20;
                 int fh = bodyY + bodyH - 5 - fy;
                 drawGtsPill(context, bridge, uiCanvas, sbX, fy, sbW, fh, 5.0f, COLOR_PILL_DARK, theme.accent);
-                drawPokemonIcon(context, focusMon, readUuid(focusMon), sbX + 4, fy + 4);
+                drawPokemonIcon(context, focusMon, readUuid(focusMon), sbX + 3, fy + 3, 1.25f);
                 drawScaledText(context, this.textRenderer, truncate(this.textRenderer, readName(focusMon), sbW - 26),
                         sbX + 24, fy + 6, 0.72f, readShiny(focusMon) ? COLOR_GOLD : COLOR_WHITE, true);
                 drawScaledText(context, this.textRenderer, "Nv." + readLevel(focusMon) + " · " + readPrimaryType(focusMon),
@@ -357,7 +362,7 @@ public class PokeStonksCustomPcScreen extends Screen {
         drawScaledText(context, this.textRenderer, badge, sx + 2, sy + 1.5f, 0.62f, color, true);
     }
 
-    private void drawPokemonIcon(DrawContext context, Object mon, UUID uid, int x, int y) {
+    private void drawPokemonIcon(DrawContext context, Object mon, UUID uid, float x, float y, float scale) {
         if (pokemonItemFromM == null || mon == null) return;
         ItemStack stack = uid != null ? iconCache.get(uid) : null;
         if (stack == null) {
@@ -372,7 +377,11 @@ public class PokeStonksCustomPcScreen extends Screen {
             }
         }
         if (stack != null && !stack.isEmpty()) {
-            context.drawItem(stack, x, y);
+            context.getMatrices().push();
+            context.getMatrices().translate(x, y, 0.0f);
+            context.getMatrices().scale(scale, scale, 1.0f);
+            context.drawItem(stack, 0, 0);
+            context.getMatrices().pop();
         }
     }
 
