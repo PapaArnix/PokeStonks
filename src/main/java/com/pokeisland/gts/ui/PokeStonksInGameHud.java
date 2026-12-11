@@ -500,6 +500,9 @@ public final class PokeStonksInGameHud {
                 return;
             }
             if (screen.getClass().getName().equals("com.cobblemon.mod.common.client.gui.pc.PCGUI")) {
+                if (GtsConfig.get().customPcHud && PokeStonksPcSortOverlay.tryOpenCustomPc(client, screen)) {
+                    return;
+                }
                 PokeStonksPcSortOverlay.attach(client, screen);
                 return;
             }

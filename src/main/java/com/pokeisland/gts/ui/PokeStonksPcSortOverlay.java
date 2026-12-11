@@ -119,6 +119,7 @@ public final class PokeStonksPcSortOverlay {
 
     private static boolean reflectionChecked = false;
     private static Method pcguiGetPcMethod;
+    private static Method pcguiGetPartyMethod;
     private static Method pcguiGetStorageMethod;
     private static Method pcguiSetPreviewMethod;
     private static Method storageGetBoxMethod;
@@ -158,6 +159,25 @@ public final class PokeStonksPcSortOverlay {
     private static Method typeGetNameMethod;
 
     private PokeStonksPcSortOverlay() {}
+
+    public static boolean tryOpenCustomPc(MinecraftClient client, Screen pcguiScreen) {
+        initReflection();
+        if (client == null || pcguiScreen == null || pcguiGetPcMethod == null || pcguiGetPartyMethod == null) {
+            return false;
+        }
+        try {
+            Object pc = pcguiGetPcMethod.invoke(pcguiScreen);
+            Object party = pcguiGetPartyMethod.invoke(pcguiScreen);
+            if (pc == null || party == null) return false;
+            activePc = pc;
+            activePcScreen = null;
+            desiredOrder = null;
+            client.setScreen(new PokeStonksCustomPcScreen(pc, party));
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     public static void attach(MinecraftClient client, Screen pcScreen) {
         initReflection();
@@ -204,7 +224,8 @@ public final class PokeStonksPcSortOverlay {
     }
 
     public static void tick(MinecraftClient client) {
-        if (desiredOrder == null || activePc == null || activePcScreen == null || client.currentScreen != activePcScreen) {
+        boolean isCustomPc = client != null && client.currentScreen instanceof PokeStonksCustomPcScreen;
+        if (desiredOrder == null || activePc == null || (!isCustomPc && (activePcScreen == null || client.currentScreen != activePcScreen))) {
             return;
         }
         if (tickCooldown > 0) {
@@ -321,7 +342,7 @@ public final class PokeStonksPcSortOverlay {
         return 0;
     }
 
-    private static BoxRule getBoxRule(int boxIdx) {
+    public static BoxRule getBoxRule(int boxIdx) {
         GtsConfig cfg = GtsConfig.get();
         cfg.ensureLayoutsInitialized();
         if (cfg.lockedPcBoxes.contains(boxIdx)) {
@@ -330,11 +351,11 @@ public final class PokeStonksPcSortOverlay {
         return BoxRule.fromName(cfg.pcBoxRules.get(boxIdx));
     }
 
-    private static boolean isBoxLocked(int boxIdx) {
+    public static boolean isBoxLocked(int boxIdx) {
         return getBoxRule(boxIdx) == BoxRule.LOCKED;
     }
 
-    private static void cycleBoxRule(int boxIdx) {
+    public static void cycleBoxRule(int boxIdx) {
         GtsConfig cfg = GtsConfig.get();
         cfg.ensureLayoutsInitialized();
         BoxRule next = getBoxRule(boxIdx).next();
@@ -663,8 +684,34 @@ public final class PokeStonksPcSortOverlay {
         return PokeStonksTheme.current().accent;
     }
 
+    public static SortCriterion getCriterion() { return criterion; }
+    public static void nextCriterion() { criterion = criterion.next(); }
+    public static boolean isAscending() { return ascending; }
+    public static void toggleAscending() { ascending = !ascending; }
+    public static boolean isEntirePc() { return entirePc; }
+    public static void toggleEntirePc() { entirePc = !entirePc; }
+    public static boolean isSorting() { return desiredOrder != null; }
+    public static int getCompletedSteps() { return completedSteps; }
+    public static int getTotalSteps() { return totalSteps; }
+    public static String getStatusMsg() { return statusMsg; }
+    public static int getStatusColor() { return statusColor; }
+    public static long getStatusAt() { return statusAt; }
+
+    public static void cancelActiveSort(String msg, int color) {
+        cancelSort(msg, color);
+    }
+
+    public static void startSortForBox(Object pc, int curBox) {
+        activePc = pc;
+        startSortInternal(curBox);
+    }
+
     private static void startSort(Screen pcScreen) {
-        if (activePc == null || pcGetBoxesMethod == null || pcguiGetStorageMethod == null) {
+        startSortInternal(getCurrentBoxIndex(pcScreen));
+    }
+
+    private static void startSortInternal(int curBox) {
+        if (activePc == null || pcGetBoxesMethod == null) {
             setStatus("PC non disponible.", COLOR_RED_URGENT);
             return;
         }
@@ -678,7 +725,6 @@ public final class PokeStonksPcSortOverlay {
             int startBox = 0;
             int endBox = boxes.size() - 1;
             if (!entirePc) {
-                int curBox = getCurrentBoxIndex(pcScreen);
                 startBox = Math.max(0, Math.min(boxes.size() - 1, curBox));
                 endBox = startBox;
                 if (isBoxLocked(startBox)) {
@@ -819,7 +865,7 @@ public final class PokeStonksPcSortOverlay {
         statusAt = System.currentTimeMillis();
     }
 
-    private static UUID readUuid(Object mon) {
+    public static UUID readUuid(Object mon) {
         if (mon == null || pokeGetUuidMethod == null) return null;
         try {
             return (UUID) pokeGetUuidMethod.invoke(mon);
@@ -828,7 +874,7 @@ public final class PokeStonksPcSortOverlay {
         }
     }
 
-    private static int readDex(Object mon) {
+    public static int readDex(Object mon) {
         try {
             Object sp = pokeGetSpeciesMethod.invoke(mon);
             if (sp != null && speciesGetDexMethod.invoke(sp) instanceof Number n) return n.intValue();
@@ -837,7 +883,7 @@ public final class PokeStonksPcSortOverlay {
         return 99999;
     }
 
-    private static String readName(Object mon) {
+    public static String readName(Object mon) {
         try {
             if (pokeGetDisplayNameMethod != null) {
                 Object txt = pokeGetDisplayNameMethod.invoke(mon, false);
@@ -857,7 +903,7 @@ public final class PokeStonksPcSortOverlay {
         return "";
     }
 
-    private static int readLevel(Object mon) {
+    public static int readLevel(Object mon) {
         try {
             if (pokeGetLevelMethod.invoke(mon) instanceof Number n) return n.intValue();
         } catch (Throwable ignored) {
@@ -865,7 +911,7 @@ public final class PokeStonksPcSortOverlay {
         return 0;
     }
 
-    private static boolean readShiny(Object mon) {
+    public static boolean readShiny(Object mon) {
         try {
             return Boolean.TRUE.equals(pokeGetShinyMethod.invoke(mon));
         } catch (Throwable ignored) {
@@ -873,7 +919,7 @@ public final class PokeStonksPcSortOverlay {
         }
     }
 
-    private static boolean readLegendary(Object mon) {
+    public static boolean readLegendary(Object mon) {
         try {
             return Boolean.TRUE.equals(pokeIsLegendaryMethod.invoke(mon))
                     || Boolean.TRUE.equals(pokeIsMythicalMethod.invoke(mon))
@@ -883,7 +929,7 @@ public final class PokeStonksPcSortOverlay {
         }
     }
 
-    private static boolean readFusion(Object mon) {
+    public static boolean readFusion(Object mon) {
         try {
             StringBuilder sb = new StringBuilder();
             appendAspectsAndForm(mon, sb);
@@ -897,7 +943,7 @@ public final class PokeStonksPcSortOverlay {
         }
     }
 
-    private static boolean readSkin(Object mon) {
+    public static boolean readSkin(Object mon) {
         if (readFusion(mon)) return false;
         try {
             if (pokeGetForcedAspectsMethod != null && pokeGetForcedAspectsMethod.invoke(mon) instanceof Iterable<?> fa) {
@@ -1086,7 +1132,7 @@ public final class PokeStonksPcSortOverlay {
         }
     }
 
-    private static int readTotalIv(Object mon) {
+    public static int readTotalIv(Object mon) {
         try {
             Object ivs = pokeGetIvsMethod.invoke(mon);
             if (ivs instanceof Iterable<?> it) {
@@ -1103,7 +1149,7 @@ public final class PokeStonksPcSortOverlay {
         return 0;
     }
 
-    private static String readPrimaryType(Object mon) {
+    public static String readPrimaryType(Object mon) {
         try {
             Object sp = pokeGetSpeciesMethod.invoke(mon);
             if (sp != null && speciesGetPrimaryTypeMethod != null) {
@@ -1124,6 +1170,7 @@ public final class PokeStonksPcSortOverlay {
         try {
             Class<?> pcguiClass = Class.forName("com.cobblemon.mod.common.client.gui.pc.PCGUI");
             pcguiGetPcMethod = pcguiClass.getMethod("getPc");
+            pcguiGetPartyMethod = pcguiClass.getMethod("getParty");
             pcguiGetStorageMethod = pcguiClass.getMethod("getStorage");
 
             Class<?> storageWidgetClass = Class.forName("com.cobblemon.mod.common.client.gui.pc.StorageWidget");
