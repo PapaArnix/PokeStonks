@@ -1086,16 +1086,8 @@ public final class PokeStonksPcSortOverlay {
             }
             if (pokeGetAspectsMethod != null && pokeGetAspectsMethod.invoke(mon) instanceof Iterable<?> aspects) {
                 for (Object a : aspects) {
-                    if (!isStandardVanillaAspect(String.valueOf(a))) {
-                        return true;
-                    }
-                }
-            }
-            if (pokeGetFormMethod != null && formGetNameMethod != null) {
-                Object form = pokeGetFormMethod.invoke(mon);
-                if (form != null) {
-                    Object fn = formGetNameMethod.invoke(form);
-                    if (fn != null && !isStandardVanillaAspect(fn.toString())) {
+                    String low = String.valueOf(a).toLowerCase(Locale.ROOT).trim();
+                    if (isExplicitSkinKeyword(low)) {
                         return true;
                     }
                 }
@@ -1125,6 +1117,21 @@ public final class PokeStonksPcSortOverlay {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private static boolean isExplicitSkinKeyword(String low) {
+        if (low.isEmpty() || isStandardVanillaAspect(low)) {
+            return false;
+        }
+        return low.contains("skin") || low.contains("custom") || low.contains("cosmetic")
+                || low.contains("pokeisland") || low.contains("halloween") || low.contains("christmas")
+                || low.contains("noel") || low.contains("easter") || low.contains("paques")
+                || low.contains("valentine") || low.contains("sakura") || low.contains("cyber")
+                || low.contains("neon") || low.contains("crystal") || low.contains("galaxy")
+                || low.contains("rainbow") || low.contains("infernal") || low.contains("void")
+                || low.contains("angel") || low.contains("demon") || low.contains("samurai")
+                || low.contains("pirate") || low.contains("knight") || low.contains("event")
+                || low.contains("special") || low.contains("lunar") || low.contains("steampunk");
     }
 
     private static void appendAspectsAndForm(Object mon, StringBuilder sb) {
