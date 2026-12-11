@@ -10,10 +10,9 @@ import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
 import com.pokeisland.gts.ui.PokeStonksPcSortOverlay.BoxRule;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
-import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Constructor;
@@ -56,6 +55,7 @@ public class PokeStonksCustomPcScreen extends Screen {
     private boolean confirmRelease = false;
 
     private final Map<UUID, ItemStack> iconCache = new HashMap<>();
+    private final Map<UUID, ClickableWidget> modelWidgetCache = new HashMap<>();
 
     // Réflexion Cobblemon PC / Party / Packets
     private static boolean reflInit = false;
@@ -78,9 +78,7 @@ public class PokeStonksCustomPcScreen extends Screen {
     private static Constructor<?> unlinkPktCtor;
     private static Method unlinkPktSendM;
     private static Method pokeAsRenderableM;
-    private static Method drawProfilePokemonM;
-    private static Object poseTypeProfile;
-    private static Object floatingStateInstance;
+    private static Constructor<?> modelWidgetCtor;
 
     public PokeStonksCustomPcScreen(Object pc, Object party) {
         super(Text.literal("PokéStonks - PC"));
@@ -322,7 +320,7 @@ public class PokeStonksCustomPcScreen extends Screen {
                 int by3 = fy + 4;
                 context.fill(bx3, by3, bx3 + box3d, by3 + box3d, 0xCC051122);
                 drawRectBorder(context, bx3, by3, box3d, box3d, theme.pillBorder);
-                drawPokemon3dOrLarge(context, focusMon, readUuid(focusMon), bx3, by3, box3d, delta);
+                drawPokemon3dOrLarge(context, focusMon, readUuid(focusMon), bx3, by3, box3d, mouseX, mouseY, delta);
 
                 int tx = bx3 + box3d + 4;
                 int tw = sbW - box3d - 11;
@@ -418,44 +416,34 @@ public class PokeStonksCustomPcScreen extends Screen {
         drawScaledText(context, this.textRenderer, badge, sx + 2, sy + 1.5f, 0.62f, color, true);
     }
 
-    private void drawPokemon3dOrLarge(DrawContext context, Object mon, UUID uid, int x, int y, int boxSize, float partialTicks) {
-        if (drawProfilePokemonM != null && pokeAsRenderableM != null && poseTypeProfile != null && floatingStateInstance != null) {
+    private void drawPokemon3dOrLarge(DrawContext context, Object mon, UUID uid, int x, int y, int boxSize, int mouseX, int mouseY, float partialTicks) {
+        if (modelWidgetCtor != null && pokeAsRenderableM != null && uid != null) {
             try {
-                Object renderable = pokeAsRenderableM.invoke(mon);
-                if (renderable != null) {
-                    float yawDeg = 215.0f + (float) ((System.currentTimeMillis() % 7200L) / 7200.0 * 360.0);
-                    Quaternionf rot = new Quaternionf().rotationXYZ(
-                            (float) Math.toRadians(13.0),
-                            (float) Math.toRadians(yawDeg),
-                            (float) Math.PI
-                    );
-                    context.enableScissor(x + 1, y + 1, x + boxSize - 1, y + boxSize - 1);
-                    MatrixStack ms = context.getMatrices();
-                    ms.push();
-                    ms.translate(x + boxSize / 2.0f, y + boxSize - 5.0f, 100.0f);
-                    drawProfilePokemonM.invoke(
-                            null,
-                            renderable,
-                            ms,
-                            rot,
-                            poseTypeProfile,
-                            floatingStateInstance,
-                            partialTicks,
-                            14.0f,
-                            true,
-                            false,
-                            1.0f, 1.0f, 1.0f, 1.0f,
-                            0.0f, 0.0f
-                    );
-                    ms.pop();
-                    context.disableScissor();
+                ClickableWidget widget = modelWidgetCache.get(uid);
+                if (widget == null) {
+                    Object renderable = pokeAsRenderableM.invoke(mon);
+                    if (renderable != null) {
+                        Object created = modelWidgetCtor.newInstance(
+                                x + 1, y + 1, boxSize - 2, boxSize - 2,
+                                renderable,
+                                1.15f,
+                                325.0f,
+                                0.0d,
+                                false,
+                                false
+                        );
+                        if (created instanceof ClickableWidget cw) {
+                            widget = cw;
+                            modelWidgetCache.put(uid, widget);
+                        }
+                    }
+                }
+                if (widget != null) {
+                    widget.setPosition(x + 1, y + 1);
+                    widget.render(context, mouseX, mouseY, partialTicks);
                     return;
                 }
             } catch (Throwable ignored) {
-                try {
-                    context.disableScissor();
-                } catch (Throwable ignored2) {
-                }
             }
         }
         float scale = 2.0f;
@@ -927,17 +915,10 @@ public class PokeStonksCustomPcScreen extends Screen {
 
             pokeAsRenderableM = pokeClass.getMethod("asRenderablePokemon");
             Class<?> renderableCls = Class.forName("com.cobblemon.mod.common.pokemon.RenderablePokemon");
-            Class<?> poseCls = Class.forName("com.cobblemon.mod.common.entity.PoseType");
-            Class<?> posableStateCls = Class.forName("com.cobblemon.mod.common.client.render.models.blockbench.PosableState");
-            Class<?> floatingStateCls = Class.forName("com.cobblemon.mod.common.client.render.models.blockbench.FloatingState");
-            Class<?> guiUtilsCls = Class.forName("com.cobblemon.mod.common.client.gui.PokemonGuiUtilsKt");
-
-            poseTypeProfile = Enum.valueOf((Class<? extends Enum>) poseCls, "PROFILE");
-            floatingStateInstance = floatingStateCls.getConstructor().newInstance();
-            drawProfilePokemonM = guiUtilsCls.getMethod("drawProfilePokemon",
-                    renderableCls, MatrixStack.class, Quaternionf.class, poseCls, posableStateCls,
-                    float.class, float.class, boolean.class, boolean.class,
-                    float.class, float.class, float.class, float.class, float.class, float.class);
+            Class<?> modelWidgetCls = Class.forName("com.cobblemon.mod.common.client.gui.summary.widgets.ModelWidget");
+            modelWidgetCtor = modelWidgetCls.getConstructor(
+                    int.class, int.class, int.class, int.class,
+                    renderableCls, float.class, float.class, double.class, boolean.class, boolean.class);
         } catch (Throwable ignored) {
         }
     }
