@@ -162,8 +162,10 @@ public class PokeStonksHudEditorScreen extends Screen {
                 continue;
             }
             HudLayout layout = PokeStonksInGameHud.getLayout(type);
-            float opacity = layout.enabled ? 1.0f : 0.42f;
-            PokeStonksInGameHud.renderSingleHud(context, this.textRenderer, type, this.width, this.height, true, opacity);
+            if (!layout.enabled) {
+                continue;
+            }
+            PokeStonksInGameHud.renderSingleHud(context, this.textRenderer, type, this.width, this.height, true, 1.0f);
 
             float[] bounds = PokeStonksInGameHud.computeScreenBounds(type, this.textRenderer, this.width, this.height, true);
             int bx = Math.round(bounds[0]);
@@ -517,6 +519,9 @@ public class PokeStonksHudEditorScreen extends Screen {
                 continue;
             }
             HudLayout layout = PokeStonksInGameHud.getLayout(type);
+            if (!layout.enabled) {
+                continue;
+            }
             float[] bounds = PokeStonksInGameHud.computeScreenBounds(type, this.textRenderer, this.width, this.height, true);
             int bx = Math.round(bounds[0]);
             int by = Math.round(bounds[1]);
@@ -919,6 +924,9 @@ public class PokeStonksHudEditorScreen extends Screen {
         for (int i = types.length - 1; i >= 0; i--) {
             HudType type = types[i];
             if (type.combatOnly != combat) {
+                continue;
+            }
+            if (!PokeStonksInGameHud.getLayout(type).enabled) {
                 continue;
             }
             float[] bounds = PokeStonksInGameHud.computeScreenBounds(type, this.textRenderer, this.width, this.height, true);
