@@ -1967,7 +1967,10 @@ public final class PokeStonksInGameHud {
                     : alerts.get(i).marker();
 
             int yOff = i * (cardH + 3);
-            int accent = rc.tierColor();
+            boolean priority = PokeStonksRaidAlertTracker.isPriorityBossRaid(rc);
+            int accent = priority
+                    ? (((System.currentTimeMillis() / 320L) % 2L == 0L) ? 0xFFFFD700 : 0xFFE879F9)
+                    : rc.tierColor();
             int pulseAlpha = 140 + Math.round(115 * pulse);
             int pulseBorder = (pulseAlpha << 24) | (accent & 0x00FFFFFF);
 
@@ -2001,7 +2004,7 @@ public final class PokeStonksInGameHud {
             }
 
             // Ligne 1 : Tier + Étoiles à gauche, Direction · Distance à droite
-            String header = "◆ RAID " + rc.tierLabel() + " " + rc.stars();
+            String header = (priority ? "★ RAID " : "◆ RAID ") + rc.tierLabel() + (priority ? " PRIORITAIRE" : " " + rc.stars());
             int ddw = Math.round(tr.getWidth(dirDist) * 0.74f);
             drawScaledText(context, tr, dirDist, panelW - 8 - ddw, yOff + 6, 0.74f, COLOR_GOLD, true);
             drawScaledText(context, tr, truncate(tr, header, panelW - 46 - ddw), 36, yOff + 6, 0.75f, accent, true);

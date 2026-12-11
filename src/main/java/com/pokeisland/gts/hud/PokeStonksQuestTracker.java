@@ -175,6 +175,9 @@ public final class PokeStonksQuestTracker {
     private static List<MissionEntry> liveMissionsCache = Collections.emptyList();
     private static List<MissionEntry> persistedMissionsCache = Collections.emptyList();
     private static long lastMissionReadAt = 0L;
+    private static boolean liveQuestManagerResponded = false;
+    private static boolean everSawLiveMissions = false;
+    private static final long FIRST_SYNC_AT_MS = System.currentTimeMillis();
 
     // Alertes de complétion de quête
     private static String alertTitle = null;
@@ -267,11 +270,21 @@ public final class PokeStonksQuestTracker {
         if (now - lastMissionReadAt > 500L) {
             lastMissionReadAt = now;
             List<MissionEntry> fresh = readMissionsFromQuestManager();
-            liveMissionsCache = fresh;
-            if (!fresh.isEmpty() && !fresh.equals(persistedMissionsCache)) {
-                persistedMissionsCache = fresh;
-                savePersistedMissions(fresh);
+            if (fresh != null) {
+                liveQuestManagerResponded = true;
+                if (!fresh.isEmpty()) {
+                    everSawLiveMissions = true;
+                }
+                liveMissionsCache = fresh;
+                boolean canClearPersisted = everSawLiveMissions || (now - FIRST_SYNC_AT_MS) > 4_000L;
+                if ((!fresh.isEmpty() || canClearPersisted) && !fresh.equals(persistedMissionsCache)) {
+                    persistedMissionsCache = fresh;
+                    savePersistedMissions(fresh);
+                }
             }
+        }
+        if (liveQuestManagerResponded && (everSawLiveMissions || !liveMissionsCache.isEmpty() || (now - FIRST_SYNC_AT_MS) > 4_000L)) {
+            return liveMissionsCache;
         }
         if (!liveMissionsCache.isEmpty()) {
             return liveMissionsCache;
@@ -280,7 +293,7 @@ public final class PokeStonksQuestTracker {
     }
 
     public static boolean isShowingCachedMissions() {
-        return liveMissionsCache.isEmpty() && !persistedMissionsCache.isEmpty();
+        return !liveQuestManagerResponded && !persistedMissionsCache.isEmpty();
     }
 
     public static List<MissionCategory> availableTabs() {
@@ -400,12 +413,18 @@ public final class PokeStonksQuestTracker {
             }
         }
         if (qmGetInstance == null) {
-            return Collections.emptyList();
+            return null;
         }
         try {
             Object manager = qmGetInstance.invoke(null);
+            if (manager == null) {
+                return null;
+            }
             List<?> displayed = (List<?>) qmGetDisplayed.invoke(manager);
-            if (displayed == null || displayed.isEmpty()) {
+            if (displayed == null) {
+                return null;
+            }
+            if (displayed.isEmpty()) {
                 return Collections.emptyList();
             }
             List<MissionEntry> result = new ArrayList<>();
@@ -413,12 +432,15 @@ public final class PokeStonksQuestTracker {
                 if (dq == null) continue;
                 Object quest = dqGetQuest.invoke(dq);
                 if (quest != null) {
-                    result.add(toMission(quest));
+                    MissionEntry entry = toMission(quest);
+                    if (!entry.done()) {
+                        result.add(entry);
+                    }
                 }
             }
             return result;
         } catch (Throwable t) {
-            return Collections.emptyList();
+            return null;
         }
     }
 
