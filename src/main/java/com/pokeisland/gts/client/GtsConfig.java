@@ -86,6 +86,7 @@ public class GtsConfig {
     public HudLayout pmAlertLayout = new HudLayout(true, 0.5f, 0.14f, 1.0f);
     public HudLayout gtsAlertsLayout = new HudLayout(true, 0.5f, 0.22f, 1.0f);
     public boolean partySelectorHorizontal = false;
+    public java.util.Set<Integer> lockedPcBoxes = new java.util.LinkedHashSet<>();
     public HudLayout battleAllyLayout = new HudLayout(true, 0.0f, 0.02f, 1.0f);
     public HudLayout battleEnemyLayout = new HudLayout(true, 1.0f, 0.02f, 1.0f);
     public HudLayout battleLogLayout = new HudLayout(true, 0.0f, 0.94f, 0.95f);
@@ -189,6 +190,7 @@ public class GtsConfig {
         if (map == null) map = new MapSettings();
         map.ensureDefaults();
         if (themeId == null || themeId.isBlank()) themeId = "GTS_BLUE";
+        if (lockedPcBoxes == null) lockedPcBoxes = new java.util.LinkedHashSet<>();
         if (pvVaultNames == null) pvVaultNames = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             if (i >= pvVaultNames.size()) {

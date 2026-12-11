@@ -1,5 +1,6 @@
 package com.pokeisland.gts.ui;
 
+import com.pokeisland.gts.client.GtsConfig;
 import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
@@ -17,8 +18,10 @@ import java.lang.reflect.Method;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.pokeisland.gts.ui.PokeStonksInGameHud.*;
@@ -64,6 +67,11 @@ public final class PokeStonksPcSortOverlay {
     private static boolean searchFocused = false;
     private static final List<SearchHit> searchResults = new ArrayList<>();
     private static int searchScroll = 0;
+
+    private static final int MAX_OPS_PER_TICK = 5;
+    private static final long IN_FLIGHT_COOLDOWN_MS = 250L;
+    private static final Map<UUID, Long> IN_FLIGHT_UUIDS = new HashMap<>();
+    private static final Map<Long, Long> IN_FLIGHT_SLOTS = new HashMap<>();
 
     private static Screen activePcScreen = null;
     private static Object activePc = null;
@@ -165,19 +173,32 @@ public final class PokeStonksPcSortOverlay {
             tickCooldown--;
             return;
         }
-        tickCooldown = 2; // 1 opération toutes les 2 ticks (~10/s) pour respecter le serveur
+        tickCooldown = 0;
+
+        long now = System.currentTimeMillis();
+        IN_FLIGHT_UUIDS.entrySet().removeIf(e -> (now - e.getValue()) > IN_FLIGHT_COOLDOWN_MS);
+        IN_FLIGHT_SLOTS.entrySet().removeIf(e -> (now - e.getValue()) > IN_FLIGHT_COOLDOWN_MS);
 
         try {
+            int opsSent = 0;
+            boolean allMatched = true;
             for (int i = 0; i < desiredOrder.size(); i++) {
                 SortTarget target = desiredOrder.get(i);
-                Object targetPos = pcPositionCtor.newInstance(target.box(), target.slot());
-                Object liveAtTarget = pcGetMethod.invoke(activePc, targetPos);
-
                 if (target.pokemon() == null) {
                     continue;
                 }
+                Object targetPos = pcPositionCtor.newInstance(target.box(), target.slot());
+                Object liveAtTarget = pcGetMethod.invoke(activePc, targetPos);
+
                 UUID liveUuid = readUuid(liveAtTarget);
                 if (target.uuid().equals(liveUuid)) {
+                    IN_FLIGHT_UUIDS.remove(target.uuid());
+                    continue;
+                }
+                allMatched = false;
+
+                long targetSlotKey = (((long) target.box()) << 16) | (target.slot() & 0xFFFFL);
+                if (IN_FLIGHT_UUIDS.containsKey(target.uuid()) || IN_FLIGHT_SLOTS.containsKey(targetSlotKey)) {
                     continue;
                 }
 
@@ -186,40 +207,54 @@ public final class PokeStonksPcSortOverlay {
                     cancelSort("Pokémon déplacé manuellement, tri annulé.", COLOR_RED_URGENT);
                     return;
                 }
-
-                if (target.uuid().equals(lastMovedUuid)) {
-                    stuckTicks++;
-                    if (stuckTicks > 8) {
-                        cancelSort("Serveur occupé, tri interrompu.", COLOR_RED_URGENT);
-                        return;
-                    }
-                    return;
+                int curBox = ((Number) posGetBoxMethod.invoke(curPos)).intValue();
+                int curSlot = ((Number) posGetSlotMethod.invoke(curPos)).intValue();
+                long curSlotKey = (((long) curBox) << 16) | (curSlot & 0xFFFFL);
+                if (IN_FLIGHT_SLOTS.containsKey(curSlotKey)) {
+                    continue;
                 }
-                lastMovedUuid = target.uuid();
-                stuckTicks = 0;
-
-                if (liveAtTarget == null) {
-                    Object pkt = movePacketCtor.newInstance(target.uuid(), curPos, targetPos);
-                    movePacketSendMethod.invoke(pkt);
-                } else {
+                if (liveAtTarget != null) {
                     UUID occUuid = readUuid(liveAtTarget);
                     if (occUuid == null) {
                         cancelSort("Erreur lecture slot PC.", COLOR_RED_URGENT);
                         return;
                     }
+                    if (IN_FLIGHT_UUIDS.containsKey(occUuid)) {
+                        continue;
+                    }
                     Object pkt = swapPacketCtor.newInstance(target.uuid(), curPos, occUuid, targetPos);
                     swapPacketSendMethod.invoke(pkt);
+                    IN_FLIGHT_UUIDS.put(occUuid, now);
+                } else {
+                    Object pkt = movePacketCtor.newInstance(target.uuid(), curPos, targetPos);
+                    movePacketSendMethod.invoke(pkt);
                 }
+
+                IN_FLIGHT_UUIDS.put(target.uuid(), now);
+                IN_FLIGHT_SLOTS.put(curSlotKey, now);
+                IN_FLIGHT_SLOTS.put(targetSlotKey, now);
                 completedSteps++;
-                lastMovedUuid = null;
-                return;
+                opsSent++;
+                if (opsSent >= MAX_OPS_PER_TICK) {
+                    return;
+                }
             }
 
-            // Tous les slots correspondent !
-            desiredOrder = null;
-            setStatus("✓ Tri du PC terminé !", COLOR_GREEN);
-            if (client.getSoundManager() != null) {
-                client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.2f, 0.5f));
+            if (allMatched) {
+                desiredOrder = null;
+                IN_FLIGHT_UUIDS.clear();
+                IN_FLIGHT_SLOTS.clear();
+                setStatus("✓ Tri du PC terminé !", COLOR_GREEN);
+                if (client.getSoundManager() != null) {
+                    client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.2f, 0.5f));
+                }
+            } else if (opsSent == 0 && !IN_FLIGHT_UUIDS.isEmpty()) {
+                stuckTicks++;
+                if (stuckTicks > 30) {
+                    cancelSort("Serveur occupé, tri interrompu.", COLOR_RED_URGENT);
+                }
+            } else if (opsSent > 0) {
+                stuckTicks = 0;
             }
         } catch (Throwable t) {
             cancelSort("Erreur pendant le tri.", COLOR_RED_URGENT);
@@ -229,11 +264,38 @@ public final class PokeStonksPcSortOverlay {
     private static int[] getPanelRect(Screen scr) {
         int pw = 136;
         int visibleRes = searchQuery.isBlank() ? 0 : Math.min(5, Math.max(1, searchResults.size()));
-        int ph = 134 + (visibleRes > 0 ? (visibleRes * 14 + 4) : 0);
+        int ph = 152 + (visibleRes > 0 ? (visibleRes * 14 + 4) : 0);
         int pcLeft = (scr.width - 349) / 2;
         int px = Math.max(4, pcLeft - pw - 6);
         int py = Math.max(6, (scr.height - ph) / 2 - 10);
         return new int[]{px, py, pw, ph};
+    }
+
+    private static int getCurrentBoxIndex(Screen scr) {
+        try {
+            if (scr == null || pcguiGetStorageMethod == null || storageGetBoxMethod == null) return 0;
+            Object storage = pcguiGetStorageMethod.invoke(scr);
+            if (storage != null && storageGetBoxMethod.invoke(storage) instanceof Number n) {
+                return Math.max(0, n.intValue());
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    private static boolean isBoxLocked(int boxIdx) {
+        GtsConfig cfg = GtsConfig.get();
+        cfg.ensureLayoutsInitialized();
+        return cfg.lockedPcBoxes.contains(boxIdx);
+    }
+
+    private static void toggleBoxLocked(int boxIdx) {
+        GtsConfig cfg = GtsConfig.get();
+        cfg.ensureLayoutsInitialized();
+        if (!cfg.lockedPcBoxes.remove(boxIdx)) {
+            cfg.lockedPcBoxes.add(boxIdx);
+        }
+        GtsConfig.save();
     }
 
     private static void renderPanel(MinecraftClient client, Screen scr, DrawContext context, int mouseX, int mouseY) {
@@ -255,25 +317,32 @@ public final class PokeStonksPcSortOverlay {
         drawSortBtn(context, tr, px + 6, py + 40, pw - 12, 15, ascending ? "Sens: ▲ Croissant" : "Sens: ▼ Décroissant", mouseX, mouseY, false);
         // Portée
         drawSortBtn(context, tr, px + 6, py + 58, pw - 12, 15, entirePc ? "Portée: Tout le PC" : "Portée: Boîte actuelle", mouseX, mouseY, false);
+        // Verrouillage boîte actuelle
+        int curBox = getCurrentBoxIndex(scr);
+        boolean curLocked = isBoxLocked(curBox);
+        String lockLbl = curLocked ? ("🔒 Boîte #" + (curBox + 1) + " : BLOQUÉE") : ("🔓 Boîte #" + (curBox + 1) + " : Libre");
+        drawSortBtn(context, tr, px + 6, py + 76, pw - 12, 15, lockLbl, mouseX, mouseY, false);
 
         // Bouton principal Trier / Annuler
         boolean sorting = desiredOrder != null;
         String actionLbl = sorting ? "✕ Annuler (" + completedSteps + ")" : "⇅ Lancer le tri";
-        drawSortBtn(context, tr, px + 6, py + 77, pw - 12, 17, actionLbl, mouseX, mouseY, !sorting);
+        drawSortBtn(context, tr, px + 6, py + 95, pw - 12, 17, actionLbl, mouseX, mouseY, !sorting);
 
         // Statut tri
         if (sorting && totalSteps > 0) {
             float prog = Math.min(1.0f, (float) completedSteps / Math.max(1, totalSteps));
-            drawProgressBar(context, px + 6, py + 97, pw - 12, 4, prog, COLOR_GREEN);
+            drawProgressBar(context, px + 6, py + 115, pw - 12, 4, prog, COLOR_GREEN);
         } else if (!statusMsg.isEmpty() && (System.currentTimeMillis() - statusAt) < 5000L) {
-            drawScaledText(context, tr, truncate(tr, statusMsg, pw - 12), px + 6, py + 96, 0.68f, statusColor, true);
+            drawScaledText(context, tr, truncate(tr, statusMsg, pw - 12), px + 6, py + 114, 0.68f, statusColor, true);
         } else {
-            drawScaledText(context, tr, "Tri sécurisé anti-spam", px + 6, py + 96, 0.66f, theme.subtext, true);
+            int lockCount = GtsConfig.get().lockedPcBoxes != null ? GtsConfig.get().lockedPcBoxes.size() : 0;
+            String info = lockCount > 0 ? ("🔒 " + lockCount + " boîte" + (lockCount > 1 ? "s" : "") + " bloquée" + (lockCount > 1 ? "s" : "")) : "Tri rapide (5 ops/tick)";
+            drawScaledText(context, tr, info, px + 6, py + 114, 0.66f, lockCount > 0 ? COLOR_GOLD : theme.subtext, true);
         }
 
         // Barre de recherche PC
         int sbX = px + 6;
-        int sbY = py + 110;
+        int sbY = py + 128;
         int sbW = pw - 12;
         int sbH = 16;
         int sbBorder = searchFocused ? theme.accent : theme.pillBorder;
@@ -344,7 +413,7 @@ public final class PokeStonksPcSortOverlay {
             return false;
         }
         int sbX = px + 6;
-        int sbY = py + 110;
+        int sbY = py + 128;
         int sbW = pw - 12;
         if (mx >= sbX && mx <= sbX + sbW && my >= sbY && my <= sbY + 16) {
             if (!searchQuery.isEmpty() && mx >= sbX + sbW - 14) {
@@ -381,7 +450,14 @@ public final class PokeStonksPcSortOverlay {
                 entirePc = !entirePc;
                 return false;
             }
-            if (my >= py + 77 && my <= py + 94) {
+            if (my >= py + 76 && my <= py + 91 && desiredOrder == null) {
+                int curBox = getCurrentBoxIndex(scr);
+                toggleBoxLocked(curBox);
+                setStatus(isBoxLocked(curBox) ? ("Boîte #" + (curBox + 1) + " bloquée") : ("Boîte #" + (curBox + 1) + " débloquée"),
+                        isBoxLocked(curBox) ? COLOR_GOLD : COLOR_GREEN);
+                return false;
+            }
+            if (my >= py + 95 && my <= py + 112) {
                 if (desiredOrder != null) {
                     cancelSort("Tri annulé.", themeAccent());
                 } else {
@@ -536,16 +612,19 @@ public final class PokeStonksPcSortOverlay {
             int startBox = 0;
             int endBox = boxes.size() - 1;
             if (!entirePc) {
-                Object storage = pcguiGetStorageMethod.invoke(pcScreen);
-                int curBox = (storage != null && storageGetBoxMethod != null && storageGetBoxMethod.invoke(storage) instanceof Number n)
-                        ? n.intValue() : 0;
+                int curBox = getCurrentBoxIndex(pcScreen);
                 startBox = Math.max(0, Math.min(boxes.size() - 1, curBox));
                 endBox = startBox;
+                if (isBoxLocked(startBox)) {
+                    setStatus("Boîte #" + (startBox + 1) + " bloquée !", COLOR_RED_URGENT);
+                    return;
+                }
             }
 
             List<Object> mons = new ArrayList<>();
             List<int[]> slots = new ArrayList<>();
             for (int b = startBox; b <= endBox; b++) {
+                if (isBoxLocked(b)) continue;
                 Object box = boxes.get(b);
                 if (!(box instanceof Iterable<?> it)) continue;
                 int slotIdx = 0;
@@ -600,6 +679,8 @@ public final class PokeStonksPcSortOverlay {
             tickCooldown = 0;
             lastMovedUuid = null;
             stuckTicks = 0;
+            IN_FLIGHT_UUIDS.clear();
+            IN_FLIGHT_SLOTS.clear();
         } catch (Throwable t) {
             setStatus("Impossible de démarrer le tri.", COLOR_RED_URGENT);
         }
