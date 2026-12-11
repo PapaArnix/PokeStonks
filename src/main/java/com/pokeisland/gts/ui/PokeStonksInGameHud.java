@@ -33,6 +33,7 @@ import com.pokeisland.gts.hud.PokeStonksPmManager;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmConversation;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmMessage;
 import com.pokeisland.gts.hud.PokeStonksPmManager.PmPopup;
+import com.pokeisland.gts.hud.PokeStonksUpdateChecker;
 import com.pokeisland.gts.hud.PokeStonksWarpManager;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker;
 import com.pokeisland.gts.hud.PokeStonksQuestTracker.MissionCategory;
@@ -169,6 +170,7 @@ public final class PokeStonksInGameHud {
         PRIVATE_MESSAGES("Messagerie MP", false),
         PM_ALERT("Notif MP reçu", false),
         GTS_ALERTS("Alertes Prix GTS", false),
+        UPDATE_ALERT("Notif Mise à jour", false),
         BATTLE_ALLY("Combat · Alliés", true),
         BATTLE_ENEMY("Combat · Adversaires", true),
         BATTLE_LOG("Combat · Journal", true),
@@ -233,6 +235,7 @@ public final class PokeStonksInGameHud {
         PokeStonksLegendTracker.init();
         PokeStonksQuestTracker.init();
         PokeStonksPlayerTracker.init();
+        PokeStonksUpdateChecker.init();
         WorldMapStore.register();
         WaypointManager.load();
         WaypointWorldRenderer.register();
@@ -446,6 +449,7 @@ public final class PokeStonksInGameHud {
             PokeStonksRadarAlertTracker.tick(client);
             PokeStonksRaidAlertTracker.tick(client);
             PokeStonksEvolutionTracker.tick(client);
+            PokeStonksUpdateChecker.tick(client);
             PokeStonksPartyTracker.syncVanillaPartyVisibility();
             PokeStonksBattleTracker.syncVanillaBattleOverlayVisibility();
             PokeStonksBattleTracker.tickAnimations();
@@ -483,6 +487,7 @@ public final class PokeStonksInGameHud {
             PokeStonksBattleVfxManager.clear();
             PokeStonksPartyTracker.resetVisibilityCache();
             PokeStonksBattleTracker.resetVisibilityCache();
+            PokeStonksUpdateChecker.onWorldJoin();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             PokeStonksLegendTracker.reset();
@@ -492,6 +497,7 @@ public final class PokeStonksInGameHud {
             PokeStonksBattleVfxManager.clear();
             PokeStonksPartyTracker.resetVisibilityCache();
             PokeStonksBattleTracker.resetVisibilityCache();
+            PokeStonksUpdateChecker.onWorldJoin();
         });
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
@@ -588,6 +594,7 @@ public final class PokeStonksInGameHud {
             case PRIVATE_MESSAGES -> cfg.pmLayout;
             case PM_ALERT -> cfg.pmAlertLayout;
             case GTS_ALERTS -> cfg.gtsAlertsLayout;
+            case UPDATE_ALERT -> cfg.updateAlertLayout;
             case BATTLE_ALLY -> cfg.battleAllyLayout;
             case BATTLE_ENEMY -> cfg.battleEnemyLayout;
             case BATTLE_LOG -> cfg.battleLogLayout;
@@ -627,6 +634,7 @@ public final class PokeStonksInGameHud {
             case PRIVATE_MESSAGES -> !PokeStonksPmManager.getConversationsSorted().isEmpty();
             case PM_ALERT -> !PokeStonksPmManager.getActivePopups().isEmpty();
             case GTS_ALERTS -> !PokeStonksGtsAlertManager.getActiveDealPopups().isEmpty();
+            case UPDATE_ALERT -> PokeStonksUpdateChecker.isPopupActive();
             case BATTLE_ALLY -> {
                 BattleSnapshot snap = PokeStonksBattleTracker.getSnapshot(false);
                 yield snap.inBattle() && !snap.allyActive().isEmpty();
@@ -663,6 +671,7 @@ public final class PokeStonksInGameHud {
             case PRIVATE_MESSAGES -> computePmHudSize(preview);
             case PM_ALERT -> computePmAlertSize(preview);
             case GTS_ALERTS -> computeGtsAlertsSize(preview);
+            case UPDATE_ALERT -> computeUpdateAlertSize();
             case BATTLE_ALLY -> computeBattleSideSize(true, preview);
             case BATTLE_ENEMY -> computeBattleSideSize(false, preview);
             case BATTLE_LOG -> computeBattleLogSize(preview);
@@ -862,6 +871,7 @@ public final class PokeStonksInGameHud {
             case PRIVATE_MESSAGES -> drawPmHudModule(context, tr, canvasBridge, uiCanvas, preview);
             case PM_ALERT -> drawPmAlertModule(context, tr, canvasBridge, uiCanvas, preview);
             case GTS_ALERTS -> drawGtsAlertsModule(context, tr, canvasBridge, uiCanvas, preview);
+            case UPDATE_ALERT -> drawUpdateAlertModule(context, tr, canvasBridge, uiCanvas, preview);
             case BATTLE_ALLY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, true, preview);
             case BATTLE_ENEMY -> drawBattleSideModule(context, tr, canvasBridge, uiCanvas, false, preview);
             case BATTLE_LOG -> drawBattleLogModule(context, tr, canvasBridge, uiCanvas, preview);
@@ -2452,6 +2462,47 @@ public final class PokeStonksInGameHud {
             context.fill(6, ry + 21, panelW - 6, ry + 23, 0xFF1A2230);
             context.fill(6, ry + 21, 6 + barW, ry + 23, border);
         }
+    }
+
+    private static int[] computeUpdateAlertSize() {
+        return new int[]{244, 28};
+    }
+
+    private static void drawUpdateAlertModule(
+            DrawContext context,
+            TextRenderer tr,
+            HudCanvasBridge canvasBridge,
+            Object uiCanvas,
+            boolean preview
+    ) {
+        boolean active = PokeStonksUpdateChecker.isPopupActive();
+        if (!active && !preview) return;
+
+        int panelW = 244;
+        long now = System.currentTimeMillis();
+        int border = ((now / 420L) % 2L == 0L) ? COLOR_GREEN : COLOR_GOLD;
+        String latest = active ? PokeStonksUpdateChecker.getLatestVersion() : "4.16.0";
+        String installed = active ? PokeStonksUpdateChecker.getInstalledVersion() : "4.15.3";
+        long remMs = active ? PokeStonksUpdateChecker.getPopupRemainingMs() : 10_000L;
+
+        drawGtsWindowPanel(context, canvasBridge, uiCanvas, 0, 0, panelW, 28, 7.0f);
+        drawGtsPill(context, canvasBridge, uiCanvas, 4, 4, panelW - 8, 17, 4.5f, COLOR_PILL_BG, border);
+
+        String title = "★ Mise à jour PokéStonks v" + latest + " disponible !";
+        drawScaledText(context, tr, truncate(tr, title, panelW - 56), 8, 7.5f, 0.70f, COLOR_GOLD, true);
+
+        String sub = "Installée: v" + installed + " · Lien dans le chat";
+        drawScaledText(context, tr, truncate(tr, sub, panelW - 18), 8, 14.5f, 0.58f, COLOR_SUBTEXT, true);
+
+        int remSec = (int) Math.ceil(remMs / 1000.0);
+        String rStr = remSec + "s";
+        int rw = Math.round(tr.getWidth(rStr) * 0.62f);
+        drawScaledText(context, tr, rStr, panelW - 8 - rw, 7.5f, 0.62f, COLOR_GREEN, true);
+
+        float ratio = Math.max(0.0f, Math.min(1.0f, remMs / (float) PokeStonksUpdateChecker.POPUP_DURATION_MS));
+        int barW = Math.max(2, Math.round((panelW - 12) * ratio));
+        context.fill(6, 23, panelW - 6, 25, 0xFF1A2230);
+        context.fill(6, 23, 6 + barW, 25, border);
     }
 
     // =========================================================================

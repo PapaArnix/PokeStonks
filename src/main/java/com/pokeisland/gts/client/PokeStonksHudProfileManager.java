@@ -84,6 +84,7 @@ public final class PokeStonksHudProfileManager {
         public HudLayout pmLayout;
         public HudLayout pmAlertLayout;
         public HudLayout gtsAlertsLayout;
+        public HudLayout updateAlertLayout;
         public boolean partySelectorHorizontal;
         public HudLayout battleAllyLayout;
         public HudLayout battleEnemyLayout;
@@ -119,6 +120,7 @@ public final class PokeStonksHudProfileManager {
             d.pmLayout = copyLayout(cfg.pmLayout);
             d.pmAlertLayout = copyLayout(cfg.pmAlertLayout);
             d.gtsAlertsLayout = copyLayout(cfg.gtsAlertsLayout);
+            d.updateAlertLayout = copyLayout(cfg.updateAlertLayout);
             d.partySelectorHorizontal = cfg.partySelectorHorizontal;
             d.battleAllyLayout = copyLayout(cfg.battleAllyLayout);
             d.battleEnemyLayout = copyLayout(cfg.battleEnemyLayout);
@@ -155,6 +157,7 @@ public final class PokeStonksHudProfileManager {
             cfg.pmLayout = copyLayout(pmLayout);
             cfg.pmAlertLayout = copyLayout(pmAlertLayout);
             cfg.gtsAlertsLayout = copyLayout(gtsAlertsLayout);
+            cfg.updateAlertLayout = copyLayout(updateAlertLayout);
             cfg.partySelectorHorizontal = partySelectorHorizontal;
             cfg.battleAllyLayout = copyLayout(battleAllyLayout);
             cfg.battleEnemyLayout = copyLayout(battleEnemyLayout);
@@ -191,6 +194,7 @@ public final class PokeStonksHudProfileManager {
             pmLayout = sanitizeLayout(pmLayout, true, 0.0f, 0.80f, 0.95f);
             pmAlertLayout = sanitizeLayout(pmAlertLayout, true, 0.5f, 0.14f, 1.0f);
             gtsAlertsLayout = sanitizeLayout(gtsAlertsLayout, true, 0.5f, 0.22f, 1.0f);
+            updateAlertLayout = sanitizeLayout(updateAlertLayout, true, 0.5f, 0.04f, 1.0f);
             battleAllyLayout = sanitizeLayout(battleAllyLayout, true, 0.0f, 0.02f, 1.0f);
             battleEnemyLayout = sanitizeLayout(battleEnemyLayout, true, 1.0f, 0.02f, 1.0f);
             battleLogLayout = sanitizeLayout(battleLogLayout, true, 0.0f, 0.94f, 0.95f);

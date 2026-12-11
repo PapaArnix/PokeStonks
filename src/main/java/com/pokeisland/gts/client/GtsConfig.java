@@ -85,6 +85,7 @@ public class GtsConfig {
     public HudLayout pmLayout = new HudLayout(true, 0.0f, 0.80f, 0.95f);
     public HudLayout pmAlertLayout = new HudLayout(true, 0.5f, 0.14f, 1.0f);
     public HudLayout gtsAlertsLayout = new HudLayout(true, 0.5f, 0.22f, 1.0f);
+    public HudLayout updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
     public boolean partySelectorHorizontal = false;
     public boolean customPcHud = true;
     public java.util.Set<Integer> lockedPcBoxes = new java.util.LinkedHashSet<>();
@@ -185,6 +186,7 @@ public class GtsConfig {
         if (pmLayout == null) pmLayout = new HudLayout(true, 0.0f, 0.80f, 0.95f);
         if (pmAlertLayout == null) pmAlertLayout = new HudLayout(true, 0.5f, 0.14f, 1.0f);
         if (gtsAlertsLayout == null) gtsAlertsLayout = new HudLayout(true, 0.5f, 0.22f, 1.0f);
+        if (updateAlertLayout == null) updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
         if (battleAllyLayout == null) battleAllyLayout = new HudLayout(true, 0.0f, 0.02f, 1.0f);
         if (battleEnemyLayout == null) battleEnemyLayout = new HudLayout(true, 1.0f, 0.02f, 1.0f);
         if (battleLogLayout == null) battleLogLayout = new HudLayout(true, 0.0f, 0.94f, 0.95f);
@@ -224,6 +226,7 @@ public class GtsConfig {
         pmLayout.scale = clamp(pmLayout.scale <= 0f ? 0.95f : pmLayout.scale, 0.5f, 1.75f);
         pmAlertLayout.scale = clamp(pmAlertLayout.scale <= 0f ? 1.0f : pmAlertLayout.scale, 0.5f, 1.75f);
         gtsAlertsLayout.scale = clamp(gtsAlertsLayout.scale <= 0f ? 1.0f : gtsAlertsLayout.scale, 0.5f, 1.75f);
+        updateAlertLayout.scale = clamp(updateAlertLayout.scale <= 0f ? 1.0f : updateAlertLayout.scale, 0.5f, 1.75f);
         battleAllyLayout.scale = clamp(battleAllyLayout.scale <= 0f ? 1.0f : battleAllyLayout.scale, 0.5f, 1.75f);
         battleEnemyLayout.scale = clamp(battleEnemyLayout.scale <= 0f ? 1.0f : battleEnemyLayout.scale, 0.5f, 1.75f);
         battleLogLayout.scale = clamp(battleLogLayout.scale <= 0f ? 0.95f : battleLogLayout.scale, 0.5f, 1.75f);
@@ -252,6 +255,7 @@ public class GtsConfig {
         pmLayout = new HudLayout(true, 0.0f, 0.80f, 0.95f);
         pmAlertLayout = new HudLayout(true, 0.5f, 0.14f, 1.0f);
         gtsAlertsLayout = new HudLayout(true, 0.5f, 0.22f, 1.0f);
+        updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
         partySelectorHorizontal = false;
         battleAllyLayout = new HudLayout(true, 0.0f, 0.02f, 1.0f);
         battleEnemyLayout = new HudLayout(true, 1.0f, 0.02f, 1.0f);
