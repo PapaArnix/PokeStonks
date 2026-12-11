@@ -85,7 +85,7 @@ public class GtsConfig {
     public HudLayout pmLayout = new HudLayout(false, 0.0f, 0.80f, 0.95f);
     public HudLayout pmAlertLayout = new HudLayout(false, 0.5f, 0.14f, 1.0f);
     public HudLayout gtsAlertsLayout = new HudLayout(false, 0.5f, 0.22f, 1.0f);
-    public HudLayout updateAlertLayout = new HudLayout(false, 0.5f, 0.04f, 1.0f);
+    public HudLayout updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
     public boolean partySelectorHorizontal = false;
     public boolean customPcHud = true;
     public java.util.Set<Integer> lockedPcBoxes = new java.util.LinkedHashSet<>();
@@ -186,7 +186,7 @@ public class GtsConfig {
         if (pmLayout == null) pmLayout = new HudLayout(false, 0.0f, 0.80f, 0.95f);
         if (pmAlertLayout == null) pmAlertLayout = new HudLayout(false, 0.5f, 0.14f, 1.0f);
         if (gtsAlertsLayout == null) gtsAlertsLayout = new HudLayout(false, 0.5f, 0.22f, 1.0f);
-        if (updateAlertLayout == null) updateAlertLayout = new HudLayout(false, 0.5f, 0.04f, 1.0f);
+        if (updateAlertLayout == null) updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
         if (battleAllyLayout == null) battleAllyLayout = new HudLayout(false, 0.0f, 0.02f, 1.0f);
         if (battleEnemyLayout == null) battleEnemyLayout = new HudLayout(false, 1.0f, 0.02f, 1.0f);
         if (battleLogLayout == null) battleLogLayout = new HudLayout(false, 0.0f, 0.94f, 0.95f);
@@ -255,7 +255,7 @@ public class GtsConfig {
         pmLayout = new HudLayout(false, 0.0f, 0.80f, 0.95f);
         pmAlertLayout = new HudLayout(false, 0.5f, 0.14f, 1.0f);
         gtsAlertsLayout = new HudLayout(false, 0.5f, 0.22f, 1.0f);
-        updateAlertLayout = new HudLayout(false, 0.5f, 0.04f, 1.0f);
+        updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
         partySelectorHorizontal = false;
         battleAllyLayout = new HudLayout(false, 0.0f, 0.02f, 1.0f);
         battleEnemyLayout = new HudLayout(false, 1.0f, 0.02f, 1.0f);

@@ -734,7 +734,7 @@ public final class PokeStonksInGameHud {
                 continue;
             }
             HudLayout layout = getLayout(type);
-            if (!layout.enabled || !hasContent(type, false)) {
+            if ((!layout.enabled && type != HudType.UPDATE_ALERT) || !hasContent(type, false)) {
                 continue;
             }
             renderSingleHud(context, tr, type, screenW, screenH, false, 1.0f);
