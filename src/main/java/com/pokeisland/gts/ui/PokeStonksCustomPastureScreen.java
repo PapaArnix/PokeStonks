@@ -1,5 +1,6 @@
 package com.pokeisland.gts.ui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.pokeisland.gts.client.GtsConfig;
 import com.pokeisland.gts.client.GtsTrackerClient;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker;
@@ -14,6 +15,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -192,8 +194,14 @@ public final class PokeStonksCustomPastureScreen {
             return;
         }
 
+        // Vide le depth-buffer de PCGUI (ModelWidget 3D) et passe au-dessus en Z
+        context.draw();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+        context.getMatrices().push();
+        context.getMatrices().translate(0.0f, 0.0f, 450.0f);
+
         // Masque complètement l'écran Cobblemon dessous
-        context.fill(0, 0, w, h, 0xCC030A18);
+        context.fill(0, 0, w, h, 0xEE030A18);
 
         int winW = Math.min(w - 14, 560);
         int winH = Math.min(h - 14, 330);
@@ -219,7 +227,7 @@ public final class PokeStonksCustomPastureScreen {
         drawScaledText(context, tr, "Boîte #" + (currentBox + 1) + "/" + boxCount, navX + 20, wy + 11, 0.70f, COLOR_WHITE, true);
         drawMiniBtn(context, tr, bridge, uiCanvas, navX + 76, wy + 8, 16, 14, "▶", mouseX, mouseY, COLOR_GOLD);
 
-        int clsW = 86;
+        int clsW = 98;
         int clsX = wx + winW - 24 - clsW - 5;
         drawMiniBtn(context, tr, bridge, uiCanvas, clsX, wy + 8, clsW, 14, "Pâturage Classique", mouseX, mouseY, COLOR_SUBTEXT);
 
@@ -244,7 +252,7 @@ public final class PokeStonksCustomPastureScreen {
         List<PasturedEntry> pastured = readPasturedEntries();
         drawScaledText(context, tr, "Au pâturage (" + pastured.size() + "/" + limit + ")",
                 leftX + 8, bodyY + 7, 0.68f, COLOR_GREEN, true);
-        drawMiniBtn(context, tr, bridge, uiCanvas, leftX + leftW - 76, bodyY + 5, 70, 13,
+        drawMiniBtn(context, tr, bridge, uiCanvas, leftX + leftW - 82, bodyY + 5, 76, 13,
                 "Tout rappeler", mouseX, mouseY, pastured.isEmpty() ? COLOR_MUTED : COLOR_RED_URGENT);
 
         int listY = bodyY + 22;
@@ -361,6 +369,7 @@ public final class PokeStonksCustomPastureScreen {
                 : "Pâturage PokéStonks · Clic PC = envoyer au pâturage · Molette = changer de boîte";
         int footCol = (System.currentTimeMillis() < feedbackUntilMs && !feedbackMsg.isEmpty()) ? COLOR_GOLD : COLOR_SUBTEXT;
         drawScaledText(context, tr, foot, wx + 10, footerY + 2, 0.60f, footCol, true);
+        context.getMatrices().pop();
     }
 
     private boolean allowMouseClick(int mouseX, int mouseY, int button) {
@@ -396,7 +405,7 @@ public final class PokeStonksCustomPastureScreen {
         }
 
         // Pâturage Classique
-        int clsW = 86;
+        int clsW = 98;
         int clsX = wx + winW - 24 - clsW - 5;
         if (mouseX >= clsX && mouseX < clsX + clsW && mouseY >= wy + 8 && mouseY < wy + 22) {
             GtsConfig.get().customPastureHud = false;
@@ -427,7 +436,7 @@ public final class PokeStonksCustomPastureScreen {
         List<PasturedEntry> pastured = readPasturedEntries();
 
         // Tout rappeler
-        if (mouseX >= leftX + leftW - 76 && mouseX < leftX + leftW - 6 && mouseY >= bodyY + 5 && mouseY < bodyY + 18) {
+        if (mouseX >= leftX + leftW - 82 && mouseX < leftX + leftW - 6 && mouseY >= bodyY + 5 && mouseY < bodyY + 18) {
             if (!pastured.isEmpty()) {
                 sendUnpastureAll();
                 showFeedback("Rappel de tous vos Pokémon en cours...");
