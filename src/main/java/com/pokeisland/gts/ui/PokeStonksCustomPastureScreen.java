@@ -1,9 +1,14 @@
 package com.pokeisland.gts.ui;
 
 import com.pokeisland.gts.client.GtsConfig;
+import com.pokeisland.gts.client.GtsTrackerClient;
 import com.pokeisland.gts.hud.PokeStonksPlayerTracker;
 import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.item.ItemStack;
@@ -22,14 +27,14 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.pokeisland.gts.ui.PokeStonksInGameHud.*;
-import static com.pokeisland.gts.ui.PokeStonksPcSortOverlay.*;
 
 /**
- * Interface Pâturage 100 % PokéStonks remplaçant l'écran Pâturage Cobblemon (PCGUI + PasturePCGUIConfiguration).
- * - Colonne gauche : Pokémon actuellement dans le pâturage (Rappeler, Tout rappeler, Conflit/Défense)
- * - Colonne droite : Grille 6x5 du PC avec recherche pour envoyer un Pokémon au pâturage en 1 clic
+ * Overlay Pâturage 100 % PokéStonks attaché directement sur PCGUI (PasturePCGUIConfiguration).
+ * En gardant PCGUI comme écran actif, tous les paquets Cobblemon (PokemonPasturedPacket,
+ * PokemonUnpasturedPacket, UpdatePastureConflictFlagPacket, ClosePasturePacket) fonctionnent
+ * nativement en temps réel sans casser la session serveur du pâturage.
  */
-public class PokeStonksCustomPastureScreen extends Screen {
+public final class PokeStonksCustomPastureScreen {
 
     private record PasturedEntry(
             UUID pokemonId,
@@ -42,9 +47,9 @@ public class PokeStonksCustomPastureScreen extends Screen {
             ItemStack icon
     ) {}
 
-    private final Screen vanillaPcScreen;
+    private final MinecraftClient client;
+    private final Screen pcguiScreen;
     private final Object pc;
-    private final Object pastureConfig;
     private final UUID pastureId;
     private final int limit;
     private final Object pasturedObservable;
@@ -65,7 +70,6 @@ public class PokeStonksCustomPastureScreen extends Screen {
     private static boolean reflInit = false;
     private static Class<?> pastureConfigCls;
     private static Method pcguiGetPcM;
-    private static Method pcguiGetPartyM;
     private static Method pcguiGetConfigM;
     private static Method cfgGetPastureIdM;
     private static Method cfgGetLimitM;
@@ -106,13 +110,12 @@ public class PokeStonksCustomPastureScreen extends Screen {
     private static Method speciesGetTranslatedNameM;
     private static Method speciesGetNameM;
 
-    public PokeStonksCustomPastureScreen(Screen vanillaPcScreen, Object pc, Object pastureConfig,
-                                         UUID pastureId, int limit, Object pasturedObservable,
-                                         boolean canPasture, boolean canUnpastureOthers) {
-        super(Text.literal("PokéStonks - Pâturage"));
-        this.vanillaPcScreen = vanillaPcScreen;
+    private PokeStonksCustomPastureScreen(MinecraftClient client, Screen pcguiScreen, Object pc,
+                                          UUID pastureId, int limit, Object pasturedObservable,
+                                          boolean canPasture, boolean canUnpastureOthers) {
+        this.client = client;
+        this.pcguiScreen = pcguiScreen;
         this.pc = pc;
-        this.pastureConfig = pastureConfig;
         this.pastureId = pastureId;
         this.limit = limit;
         this.pasturedObservable = pasturedObservable;
@@ -132,15 +135,15 @@ public class PokeStonksCustomPastureScreen extends Screen {
         }
     }
 
-    public static boolean tryOpenCustomPasture(MinecraftClient client, Screen pcguiScreen) {
+    public static void attach(MinecraftClient client, Screen pcguiScreen) {
         initReflection();
         if (client == null || pcguiScreen == null || !isPasturePcGui(pcguiScreen)) {
-            return false;
+            return;
         }
         try {
             Object pc = pcguiGetPcM != null ? pcguiGetPcM.invoke(pcguiScreen) : null;
             Object cfg = pcguiGetConfigM.invoke(pcguiScreen);
-            if (pc == null || cfg == null) return false;
+            if (pc == null || cfg == null) return;
 
             UUID pastureId = (UUID) cfgGetPastureIdM.invoke(cfg);
             int limit = cfgGetLimitM != null ? ((Number) cfgGetLimitM.invoke(cfg)).intValue() : 16;
@@ -154,27 +157,48 @@ public class PokeStonksCustomPastureScreen extends Screen {
                 if (maxP > 0) limit = Math.min(limit, maxP);
             }
 
-            client.setScreen(new PokeStonksCustomPastureScreen(
-                    pcguiScreen, pc, cfg, pastureId, limit, obs, canP, canUnpOthers));
-            return true;
-        } catch (Throwable ignored) {
-            return false;
+            PokeStonksCustomPastureScreen overlay = new PokeStonksCustomPastureScreen(
+                    client, pcguiScreen, pc, pastureId, limit, obs, canP, canUnpOthers);
+
+            ScreenEvents.afterRender(pcguiScreen).register((scr, context, mouseX, mouseY, delta) ->
+                    overlay.render(context, mouseX, mouseY));
+
+            ScreenMouseEvents.allowMouseClick(pcguiScreen).register((scr, mouseX, mouseY, button) ->
+                    overlay.allowMouseClick((int) mouseX, (int) mouseY, button));
+
+            ScreenMouseEvents.allowMouseScroll(pcguiScreen).register((scr, mouseX, mouseY, horiz, vert) ->
+                    overlay.allowMouseScroll(mouseX, vert));
+
+            ScreenKeyboardEvents.allowKeyPress(pcguiScreen).register((scr, key, scancode, modifiers) ->
+                    overlay.allowKeyPress(key, modifiers));
+        } catch (Throwable t) {
+            GtsTrackerClient.LOGGER.warn("[PokéStonks] Impossible d'attacher l'interface Pâturage PokéStonks: {}", t.toString());
         }
     }
 
-    @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, this.width, this.height, 0x88030A18);
-    }
+    private void render(DrawContext context, int mouseX, int mouseY) {
+        TextRenderer tr = client.textRenderer;
+        int w = pcguiScreen.width;
+        int h = pcguiScreen.height;
 
-    @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        this.renderBackground(context, mouseX, mouseY, delta);
+        if (!GtsConfig.get().customPastureHud) {
+            // Mode Classique : petit bouton discret en haut à droite pour revenir au style PokéStonks
+            HudCanvasBridge bridge = getCanvasBridge();
+            Object uiCanvas = bridge.isValid() ? bridge.createCanvas(context) : null;
+            int bw = 112;
+            int bx = w - bw - 8;
+            int by = 8;
+            drawMiniBtn(context, tr, bridge, uiCanvas, bx, by, bw, 16, "✦ Pâturage PokéStonks", mouseX, mouseY, COLOR_GREEN);
+            return;
+        }
 
-        int winW = Math.min(this.width - 14, 560);
-        int winH = Math.min(this.height - 14, 330);
-        int wx = (this.width - winW) / 2;
-        int wy = (this.height - winH) / 2;
+        // Masque complètement l'écran Cobblemon dessous
+        context.fill(0, 0, w, h, 0xCC030A18);
+
+        int winW = Math.min(w - 14, 560);
+        int winH = Math.min(h - 14, 330);
+        int wx = (w - winW) / 2;
+        int wy = (h - winH) / 2;
 
         HudCanvasBridge bridge = getCanvasBridge();
         Object uiCanvas = bridge.isValid() ? bridge.createCanvas(context) : null;
@@ -188,23 +212,23 @@ public class PokeStonksCustomPastureScreen extends Screen {
 
         // Barre de titre
         drawGtsPill(context, bridge, uiCanvas, wx + 6, wy + 6, winW - 12, 18, 5.0f, COLOR_PILL_DARK, theme.accent);
-        drawScaledText(context, this.textRenderer, "✦ PÂTURAGE POKÉSTONKS", wx + 12, wy + 11, 0.78f, COLOR_GREEN, true);
+        drawScaledText(context, tr, "✦ PÂTURAGE POKÉSTONKS", wx + 12, wy + 11, 0.78f, COLOR_GREEN, true);
 
         int navX = wx + 150;
-        drawMiniBtn(context, bridge, uiCanvas, navX, wy + 8, 16, 14, "◀", mouseX, mouseY, COLOR_GOLD);
-        drawScaledText(context, this.textRenderer, "Boîte #" + (currentBox + 1) + "/" + boxCount, navX + 20, wy + 11, 0.70f, COLOR_WHITE, true);
-        drawMiniBtn(context, bridge, uiCanvas, navX + 76, wy + 8, 16, 14, "▶", mouseX, mouseY, COLOR_GOLD);
+        drawMiniBtn(context, tr, bridge, uiCanvas, navX, wy + 8, 16, 14, "◀", mouseX, mouseY, COLOR_GOLD);
+        drawScaledText(context, tr, "Boîte #" + (currentBox + 1) + "/" + boxCount, navX + 20, wy + 11, 0.70f, COLOR_WHITE, true);
+        drawMiniBtn(context, tr, bridge, uiCanvas, navX + 76, wy + 8, 16, 14, "▶", mouseX, mouseY, COLOR_GOLD);
 
         int clsW = 86;
         int clsX = wx + winW - 24 - clsW - 5;
-        drawMiniBtn(context, bridge, uiCanvas, clsX, wy + 8, clsW, 14, "Pâturage Classique", mouseX, mouseY, COLOR_SUBTEXT);
+        drawMiniBtn(context, tr, bridge, uiCanvas, clsX, wy + 8, clsW, 14, "Pâturage Classique", mouseX, mouseY, COLOR_SUBTEXT);
 
         int closeX = wx + winW - 22;
         int closeY = wy + 8;
         boolean hovClose = mouseX >= closeX && mouseX < closeX + 14 && mouseY >= closeY && mouseY < closeY + 14;
         context.fill(closeX, closeY, closeX + 14, closeY + 14, hovClose ? 0xFF8C232E : 0xFF631820);
         drawRectBorder(context, closeX, closeY, 14, 14, COLOR_RED_URGENT);
-        drawScaledText(context, this.textRenderer, "✕", closeX + 4, closeY + 4, 0.75f, COLOR_WHITE, true);
+        drawScaledText(context, tr, "✕", closeX + 4, closeY + 4, 0.75f, COLOR_WHITE, true);
 
         int bodyY = wy + 28;
         int footerY = wy + winH - 16;
@@ -218,9 +242,9 @@ public class PokeStonksCustomPastureScreen extends Screen {
         drawGtsPill(context, bridge, uiCanvas, leftX, bodyY, leftW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_GREEN);
 
         List<PasturedEntry> pastured = readPasturedEntries();
-        drawScaledText(context, this.textRenderer, "Au pâturage (" + pastured.size() + "/" + limit + ")",
+        drawScaledText(context, tr, "Au pâturage (" + pastured.size() + "/" + limit + ")",
                 leftX + 8, bodyY + 7, 0.68f, COLOR_GREEN, true);
-        drawMiniBtn(context, bridge, uiCanvas, leftX + leftW - 76, bodyY + 5, 70, 13,
+        drawMiniBtn(context, tr, bridge, uiCanvas, leftX + leftW - 76, bodyY + 5, 70, 13,
                 "Tout rappeler", mouseX, mouseY, pastured.isEmpty() ? COLOR_MUTED : COLOR_RED_URGENT);
 
         int listY = bodyY + 22;
@@ -231,14 +255,14 @@ public class PokeStonksCustomPastureScreen extends Screen {
         }
 
         if (pastured.isEmpty()) {
-            drawScaledText(context, this.textRenderer, "Aucun Pokémon dans ce pâturage.",
+            drawScaledText(context, tr, "Aucun Pokémon dans ce pâturage.",
                     leftX + 10, listY + 10, 0.60f, COLOR_MUTED, true);
-            drawScaledText(context, this.textRenderer, "Clique sur un Pokémon du PC à droite",
+            drawScaledText(context, tr, "Clique sur un Pokémon du PC à droite",
                     leftX + 10, listY + 21, 0.56f, COLOR_SUBTEXT, true);
-            drawScaledText(context, this.textRenderer, "pour l'envoyer se promener ici !",
+            drawScaledText(context, tr, "pour l'envoyer se promener ici !",
                     leftX + 10, listY + 30, 0.56f, COLOR_SUBTEXT, true);
         } else {
-            UUID myUuid = (this.client != null && this.client.player != null) ? this.client.player.getUuid() : null;
+            UUID myUuid = client.player != null ? client.player.getUuid() : null;
             int ry = listY;
             for (int i = pastureScroll; i < Math.min(pastured.size(), pastureScroll + maxRows); i++) {
                 PasturedEntry pe = pastured.get(i);
@@ -249,17 +273,17 @@ public class PokeStonksCustomPastureScreen extends Screen {
                 if (pe.icon() != null && !pe.icon().isEmpty()) {
                     context.drawItem(pe.icon(), leftX + 8, ry + 5);
                 }
-                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, pe.name(), leftW - 96),
+                drawScaledText(context, tr, truncate(tr, pe.name(), leftW - 96),
                         leftX + 27, ry + 4, 0.64f, pe.shiny() ? COLOR_GOLD : COLOR_WHITE, true);
                 String sub = "Nv." + pe.level() + (pe.ownerName().isEmpty() ? "" : " · " + pe.ownerName());
-                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, sub, leftW - 96),
+                drawScaledText(context, tr, truncate(tr, sub, leftW - 96),
                         leftX + 27, ry + 14, 0.54f, COLOR_SUBTEXT, true);
 
                 boolean canRecall = canUnpastureOthers || (myUuid != null && myUuid.equals(pe.playerId()));
-                drawMiniBtn(context, bridge, uiCanvas, leftX + leftW - 64, ry + 6, 16, 14,
+                drawMiniBtn(context, tr, bridge, uiCanvas, leftX + leftW - 64, ry + 6, 16, 14,
                         pe.conflictEnabled() ? "⚔" : "🛡", mouseX, mouseY,
                         pe.conflictEnabled() ? COLOR_RED_URGENT : COLOR_SUBTEXT);
-                drawMiniBtn(context, bridge, uiCanvas, leftX + leftW - 45, ry + 6, 35, 14,
+                drawMiniBtn(context, tr, bridge, uiCanvas, leftX + leftW - 45, ry + 6, 35, 14,
                         "Retirer", mouseX, mouseY, canRecall ? COLOR_GOLD : COLOR_MUTED);
                 ry += rowH + 2;
             }
@@ -272,7 +296,7 @@ public class PokeStonksCustomPastureScreen extends Screen {
         int rightW = winW - 18 - leftW;
         drawGtsPill(context, bridge, uiCanvas, rightX, bodyY, rightW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
 
-        drawScaledText(context, this.textRenderer, "Envoyer depuis le PC (1 clic) :",
+        drawScaledText(context, tr, "Envoyer depuis le PC (1 clic) :",
                 rightX + 8, bodyY + 7, 0.62f, COLOR_GOLD, true);
 
         int sbx = rightX + rightW - 140;
@@ -281,7 +305,7 @@ public class PokeStonksCustomPastureScreen extends Screen {
                 searchFocused ? theme.accent : COLOR_PILL_BORDER);
         String qVis = searchQuery.isEmpty() && !searchFocused ? "🔍 Filtrer boîte..." : searchQuery;
         if (searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) qVis += "_";
-        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qVis, sbw - 8),
+        drawScaledText(context, tr, truncate(tr, qVis, sbw - 8),
                 sbx + 4, bodyY + 8, 0.54f, searchQuery.isEmpty() && !searchFocused ? COLOR_MUTED : COLOR_WHITE, true);
 
         int gridX = rightX + 8;
@@ -321,12 +345,12 @@ public class PokeStonksCustomPastureScreen extends Screen {
                     context.drawItem(icon, cx + (cellW - 16) / 2, cy + 4);
                 }
                 int lvl = getLevel(mon);
-                drawScaledText(context, this.textRenderer, "N." + lvl, cx + 3, cy + cellH - 10, 0.52f,
+                drawScaledText(context, tr, "N." + lvl, cx + 3, cy + cellH - 10, 0.52f,
                         inPasture ? COLOR_GREEN : COLOR_WHITE, true);
                 if (inPasture) {
-                    drawScaledText(context, this.textRenderer, "✓", cx + cellW - 10, cy + 3, 0.60f, COLOR_GREEN, true);
+                    drawScaledText(context, tr, "✓", cx + cellW - 10, cy + 3, 0.60f, COLOR_GREEN, true);
                 } else if (shiny) {
-                    drawScaledText(context, this.textRenderer, "✦", cx + cellW - 9, cy + 3, 0.58f, COLOR_GOLD, true);
+                    drawScaledText(context, tr, "✦", cx + cellW - 9, cy + 3, 0.58f, COLOR_GOLD, true);
                 }
             }
         }
@@ -336,24 +360,39 @@ public class PokeStonksCustomPastureScreen extends Screen {
                 ? feedbackMsg
                 : "Pâturage PokéStonks · Clic PC = envoyer au pâturage · Molette = changer de boîte";
         int footCol = (System.currentTimeMillis() < feedbackUntilMs && !feedbackMsg.isEmpty()) ? COLOR_GOLD : COLOR_SUBTEXT;
-        drawScaledText(context, this.textRenderer, foot, wx + 10, footerY + 2, 0.60f, footCol, true);
+        drawScaledText(context, tr, foot, wx + 10, footerY + 2, 0.60f, footCol, true);
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+    private boolean allowMouseClick(int mouseX, int mouseY, int button) {
+        if (!GtsConfig.get().customPastureHud) {
+            if (button == 0) {
+                int w = pcguiScreen.width;
+                int bw = 112;
+                int bx = w - bw - 8;
+                int by = 8;
+                if (mouseX >= bx && mouseX < bx + bw && mouseY >= by && mouseY < by + 16) {
+                    GtsConfig.get().customPastureHud = true;
+                    GtsConfig.save();
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (button != 0) return false;
 
-        int winW = Math.min(this.width - 14, 560);
-        int winH = Math.min(this.height - 14, 330);
-        int wx = (this.width - winW) / 2;
-        int wy = (this.height - winH) / 2;
+        int w = pcguiScreen.width;
+        int h = pcguiScreen.height;
+        int winW = Math.min(w - 14, 560);
+        int winH = Math.min(h - 14, 330);
+        int wx = (w - winW) / 2;
+        int wy = (h - winH) / 2;
 
-        // Fermer
+        // Fermer (ferme proprement PCGUI pour délier le pâturage côté serveur)
         int closeX = wx + winW - 22;
         int closeY = wy + 8;
         if (mouseX >= closeX && mouseX < closeX + 14 && mouseY >= closeY && mouseY < closeY + 14) {
-            this.close();
-            return true;
+            pcguiScreen.close();
+            return false;
         }
 
         // Pâturage Classique
@@ -362,13 +401,7 @@ public class PokeStonksCustomPastureScreen extends Screen {
         if (mouseX >= clsX && mouseX < clsX + clsW && mouseY >= wy + 8 && mouseY < wy + 22) {
             GtsConfig.get().customPastureHud = false;
             GtsConfig.save();
-            if (this.client != null) {
-                this.client.setScreen(vanillaPcScreen);
-                if (this.client.player != null) {
-                    this.client.player.sendMessage(Text.literal("§e[PokéStonks] Pâturage Classique affiché."), false);
-                }
-            }
-            return true;
+            return false;
         }
 
         // Navigation boîtes
@@ -377,11 +410,11 @@ public class PokeStonksCustomPastureScreen extends Screen {
         if (mouseY >= wy + 8 && mouseY < wy + 22) {
             if (mouseX >= navX && mouseX < navX + 16) {
                 currentBox = (currentBox - 1 + boxCount) % boxCount;
-                return true;
+                return false;
             }
             if (mouseX >= navX + 76 && mouseX < navX + 92) {
                 currentBox = (currentBox + 1) % boxCount;
-                return true;
+                return false;
             }
         }
 
@@ -399,14 +432,14 @@ public class PokeStonksCustomPastureScreen extends Screen {
                 sendUnpastureAll();
                 showFeedback("Rappel de tous vos Pokémon en cours...");
             }
-            return true;
+            return false;
         }
 
         // Liste pâturage (Conflit / Retirer)
         int listY = bodyY + 22;
         int rowH = 26;
         int maxRows = Math.max(1, (bodyH - 26) / (rowH + 2));
-        UUID myUuid = (this.client != null && this.client.player != null) ? this.client.player.getUuid() : null;
+        UUID myUuid = client.player != null ? client.player.getUuid() : null;
         int ry = listY;
         for (int i = pastureScroll; i < Math.min(pastured.size(), pastureScroll + maxRows); i++) {
             PasturedEntry pe = pastured.get(i);
@@ -414,7 +447,7 @@ public class PokeStonksCustomPastureScreen extends Screen {
                 if (mouseX >= leftX + leftW - 64 && mouseX < leftX + leftW - 48) {
                     sendSetConflict(pe.pokemonId(), !pe.conflictEnabled());
                     showFeedback(pe.name() + " : mode " + (!pe.conflictEnabled() ? "Défense activé" : "Pacifique"));
-                    return true;
+                    return false;
                 }
                 if (mouseX >= leftX + leftW - 45 && mouseX < leftX + leftW - 10) {
                     boolean canRecall = canUnpastureOthers || (myUuid != null && myUuid.equals(pe.playerId()));
@@ -424,7 +457,7 @@ public class PokeStonksCustomPastureScreen extends Screen {
                     } else {
                         showFeedback("Ce Pokémon appartient à " + pe.ownerName() + ".");
                     }
-                    return true;
+                    return false;
                 }
             }
             ry += rowH + 2;
@@ -435,7 +468,7 @@ public class PokeStonksCustomPastureScreen extends Screen {
         int sbx = rightX + rightW - 140;
         if (mouseX >= sbx && mouseX < sbx + 132 && mouseY >= bodyY + 4 && mouseY < bodyY + 18) {
             searchFocused = true;
-            return true;
+            return false;
         }
         searchFocused = false;
 
@@ -468,17 +501,18 @@ public class PokeStonksCustomPastureScreen extends Screen {
                         }
                     }
                 }
-                return true;
+                return false;
             }
         }
-
-        return super.mouseClicked(mouseX, mouseY, button);
+        return false;
     }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        int winW = Math.min(this.width - 14, 560);
-        int wx = (this.width - winW) / 2;
+    private boolean allowMouseScroll(double mouseX, double verticalAmount) {
+        if (!GtsConfig.get().customPastureHud) {
+            return true;
+        }
+        int winW = Math.min(pcguiScreen.width - 14, 560);
+        int wx = (pcguiScreen.width - winW) / 2;
         int dir = verticalAmount > 0 ? -1 : 1;
         if (mouseX < wx + 215) {
             pastureScroll = Math.max(0, pastureScroll + dir);
@@ -486,36 +520,37 @@ public class PokeStonksCustomPastureScreen extends Screen {
             int boxCount = Math.max(1, getBoxCount());
             currentBox = (currentBox + dir + boxCount) % boxCount;
         }
-        return true;
+        return false;
     }
 
-    @Override
-    public boolean charTyped(char chr, int modifiers) {
-        if (searchFocused && chr >= 32 && chr != 127 && searchQuery.length() < 24) {
-            searchQuery += chr;
+    private boolean allowKeyPress(int keyCode, int modifiers) {
+        if (!GtsConfig.get().customPastureHud) {
             return true;
         }
-        return super.charTyped(chr, modifiers);
-    }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            this.close();
-            return true;
+            return true; // Laisse PCGUI gérer ESC et fermer le pâturage proprement
         }
-        if (searchFocused && keyCode == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
-            searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
-            return true;
+        if (searchFocused) {
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
+                searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
+                return false;
+            }
+            if (keyCode >= GLFW.GLFW_KEY_A && keyCode <= GLFW.GLFW_KEY_Z && searchQuery.length() < 24) {
+                char c = (char) ('a' + (keyCode - GLFW.GLFW_KEY_A));
+                searchQuery += c;
+                return false;
+            }
+            if (keyCode >= GLFW.GLFW_KEY_0 && keyCode <= GLFW.GLFW_KEY_9 && searchQuery.length() < 24) {
+                char c = (char) ('0' + (keyCode - GLFW.GLFW_KEY_0));
+                searchQuery += c;
+                return false;
+            }
+            if (keyCode == GLFW.GLFW_KEY_SPACE && searchQuery.length() < 24) {
+                searchQuery += ' ';
+                return false;
+            }
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    @Override
-    public void close() {
-        if (this.client != null) {
-            this.client.setScreen(null);
-        }
+        return false;
     }
 
     private void showFeedback(String msg) {
@@ -645,12 +680,12 @@ public class PokeStonksCustomPastureScreen extends Screen {
         }
     }
 
-    private void drawMiniBtn(DrawContext context, HudCanvasBridge bridge, Object uiCanvas,
-                             int x, int y, int w, int h, String lbl, int mx, int my, int color) {
+    private static void drawMiniBtn(DrawContext context, TextRenderer tr, HudCanvasBridge bridge, Object uiCanvas,
+                                    int x, int y, int w, int h, String lbl, int mx, int my, int color) {
         boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
         drawGtsPill(context, bridge, uiCanvas, x, y, w, h, 4.0f, hov ? 0xFF1760B8 : COLOR_PILL_BG, color);
-        int lw = Math.round(this.textRenderer.getWidth(lbl) * 0.56f);
-        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, lbl, w - 4),
+        int lw = Math.round(tr.getWidth(lbl) * 0.56f);
+        drawScaledText(context, tr, truncate(tr, lbl, w - 4),
                 x + Math.max(2, (w - lw) / 2.0f), y + 4.0f, 0.56f, color, true);
     }
 
@@ -721,7 +756,6 @@ public class PokeStonksCustomPastureScreen extends Screen {
         try {
             Class<?> pcguiCls = Class.forName("com.cobblemon.mod.common.client.gui.pc.PCGUI");
             pcguiGetPcM = pcguiCls.getMethod("getPc");
-            pcguiGetPartyM = pcguiCls.getMethod("getParty");
             pcguiGetConfigM = pcguiCls.getMethod("getConfiguration");
 
             pastureConfigCls = Class.forName("com.cobblemon.mod.common.client.gui.pasture.PasturePCGUIConfiguration");
@@ -781,7 +815,8 @@ public class PokeStonksCustomPastureScreen extends Screen {
             speciesGetNameM = spCls.getMethod("getName");
             Class<?> itemCls = Class.forName("com.cobblemon.mod.common.item.PokemonItem");
             pokemonItemFromM = itemCls.getMethod("from", pokeCls, int.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            GtsTrackerClient.LOGGER.warn("[PokéStonks] Erreur réflexion Pâturage: {}", t.toString());
         }
     }
 }
