@@ -77,6 +77,9 @@ public class GtsScreenInspector {
             return false;
         }
         String className = screen.getClass().getName();
+        if (className.startsWith("com.pokeisland.gts.")) {
+            return false;
+        }
 
         // 1. Support natif de PokeIsland-HUD : fr.pokeisland.hud.screen.NativeMenuScreen avec definition.id() == "gts"
         if ("fr.pokeisland.hud.screen.NativeMenuScreen".equals(className)) {

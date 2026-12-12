@@ -8,6 +8,7 @@ import com.pokeisland.gts.inspector.GtsScreenInspector;
 import com.pokeisland.gts.ui.GtsChartOverlay;
 import com.pokeisland.gts.ui.GtsLoreTooltipAppender;
 import com.pokeisland.gts.ui.PokeStonksGtsManagerScreen;
+import com.pokeisland.gts.ui.PokeStonksGtsThemePatcher;
 import com.pokeisland.gts.ui.PokeStonksInGameHud;
 import com.pokeisland.gts.ui.PokeStonksTheme;
 import net.fabricmc.api.ClientModInitializer;
@@ -66,6 +67,7 @@ public class GtsTrackerClient implements ClientModInitializer {
             // Réinitialise la session de déduplication pour ce rafraîchissement d'écran GTS
             repository.onScreenSessionReset();
             inspector.onScreenInit(screen);
+            PokeStonksGtsThemePatcher.applyTheme(PokeStonksTheme.current());
 
             int[] winB = inspector.getWindowBounds(screen);
             int btnW = 136;
