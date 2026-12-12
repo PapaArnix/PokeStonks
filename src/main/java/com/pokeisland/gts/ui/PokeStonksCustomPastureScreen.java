@@ -227,7 +227,7 @@ public final class PokeStonksCustomPastureScreen {
         drawScaledText(context, tr, "Boîte #" + (currentBox + 1) + "/" + boxCount, navX + 20, wy + 11, 0.70f, COLOR_WHITE, true);
         drawMiniBtn(context, tr, bridge, uiCanvas, navX + 76, wy + 8, 16, 14, "▶", mouseX, mouseY, COLOR_GOLD);
 
-        int clsW = 98;
+        int clsW = 106;
         int clsX = wx + winW - 24 - clsW - 5;
         drawMiniBtn(context, tr, bridge, uiCanvas, clsX, wy + 8, clsW, 14, "Pâturage Classique", mouseX, mouseY, COLOR_SUBTEXT);
 
@@ -279,13 +279,13 @@ public final class PokeStonksCustomPastureScreen {
                         hov ? 0xFF153763 : COLOR_PILL_DARK, pe.shiny() ? COLOR_GOLD : COLOR_PILL_BORDER);
 
                 if (pe.icon() != null && !pe.icon().isEmpty()) {
-                    context.drawItem(pe.icon(), leftX + 8, ry + 5);
+                    drawScaledItem(context, pe.icon(), leftX + 8, ry + 2.5f, 1.3f);
                 }
-                drawScaledText(context, tr, truncate(tr, pe.name(), leftW - 96),
-                        leftX + 27, ry + 4, 0.64f, pe.shiny() ? COLOR_GOLD : COLOR_WHITE, true);
+                drawScaledText(context, tr, truncate(tr, pe.name(), leftW - 100),
+                        leftX + 31, ry + 4, 0.64f, pe.shiny() ? COLOR_GOLD : COLOR_WHITE, true);
                 String sub = "Nv." + pe.level() + (pe.ownerName().isEmpty() ? "" : " · " + pe.ownerName());
-                drawScaledText(context, tr, truncate(tr, sub, leftW - 96),
-                        leftX + 27, ry + 14, 0.54f, COLOR_SUBTEXT, true);
+                drawScaledText(context, tr, truncate(tr, sub, leftW - 100),
+                        leftX + 31, ry + 14, 0.54f, COLOR_SUBTEXT, true);
 
                 boolean canRecall = canUnpastureOthers || (myUuid != null && myUuid.equals(pe.playerId()));
                 drawMiniBtn(context, tr, bridge, uiCanvas, leftX + leftW - 64, ry + 6, 16, 14,
@@ -350,7 +350,10 @@ public final class PokeStonksCustomPastureScreen {
                 drawGtsPill(context, bridge, uiCanvas, cx, cy, cellW, cellH, 4.0f, bg, border);
                 ItemStack icon = getPcIcon(mon, uid);
                 if (!icon.isEmpty()) {
-                    context.drawItem(icon, cx + (cellW - 16) / 2, cy + 4);
+                    float itemScale = Math.min(2.25f, Math.max(1.4f, (Math.min(cellW, cellH) - 10) / 16.0f));
+                    float ix = cx + (cellW - 16.0f * itemScale) / 2.0f;
+                    float iy = cy + Math.max(2.0f, (cellH - 16.0f * itemScale) / 2.0f - 2.0f);
+                    drawScaledItem(context, icon, ix, iy, itemScale);
                 }
                 int lvl = getLevel(mon);
                 drawScaledText(context, tr, "N." + lvl, cx + 3, cy + cellH - 10, 0.52f,
@@ -405,7 +408,7 @@ public final class PokeStonksCustomPastureScreen {
         }
 
         // Pâturage Classique
-        int clsW = 98;
+        int clsW = 106;
         int clsX = wx + winW - 24 - clsW - 5;
         if (mouseX >= clsX && mouseX < clsX + clsW && mouseY >= wy + 8 && mouseY < wy + 22) {
             GtsConfig.get().customPastureHud = false;
@@ -689,6 +692,14 @@ public final class PokeStonksCustomPastureScreen {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void drawScaledItem(DrawContext context, ItemStack stack, float x, float y, float scale) {
+        context.getMatrices().push();
+        context.getMatrices().translate(x, y, 0.0f);
+        context.getMatrices().scale(scale, scale, 1.0f);
+        context.drawItem(stack, 0, 0);
+        context.getMatrices().pop();
     }
 
     private static void drawMiniBtn(DrawContext context, TextRenderer tr, HudCanvasBridge bridge, Object uiCanvas,
