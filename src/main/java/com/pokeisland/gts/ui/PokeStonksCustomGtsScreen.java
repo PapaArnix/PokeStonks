@@ -100,6 +100,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
     private long lastDataVersion = -1L;
     private int autoScanRemaining = 0;
     private int autoScanTicks = 0;
+    private int searchDebounceTicks = 0;
+    private String lastSentServerSearch = "";
     private FullOffer hoveredRowOffer = null;
 
     private final List<FullOffer> marketOffers = new ArrayList<>();
@@ -139,6 +141,12 @@ public class PokeStonksCustomGtsScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (searchDebounceTicks > 0) {
+            searchDebounceTicks--;
+            if (searchDebounceTicks == 0) {
+                triggerServerSearch(false);
+            }
+        }
         if (autoScanRemaining > 0) {
             autoScanTicks++;
             if (autoScanTicks >= 18) {
@@ -244,12 +252,14 @@ public class PokeStonksCustomGtsScreen extends Screen {
 
         int bx = leftX + 5;
         int bw = leftW - 10;
-        drawGtsPill(context, bridge, uiCanvas, bx, bodyY + 6, bw, 15, 4.0f, COLOR_PILL_DARK,
+        int searchInputW = bw - 16;
+        drawGtsPill(context, bridge, uiCanvas, bx, bodyY + 6, searchInputW, 15, 4.0f, COLOR_PILL_DARK,
                 leftActiveField == 0 ? theme.accent : COLOR_PILL_BORDER);
-        String qVis = searchDraft.isEmpty() && leftActiveField != 0 ? "🔍 Rechercher..." : searchDraft;
+        String qVis = searchDraft.isEmpty() && leftActiveField != 0 ? "Rechercher..." : searchDraft;
         if (leftActiveField == 0 && (System.currentTimeMillis() / 500L) % 2L == 0L) qVis += "_";
-        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qVis, bw - 12),
-                bx + 4, bodyY + 10, 0.64f, searchDraft.isEmpty() && leftActiveField != 0 ? COLOR_MUTED : COLOR_WHITE, true);
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qVis, searchInputW - 8),
+                bx + 4, bodyY + 10, 0.62f, searchDraft.isEmpty() && leftActiveField != 0 ? COLOR_MUTED : COLOR_WHITE, true);
+        drawMiniBtn(context, bridge, uiCanvas, bx + bw - 14, bodyY + 6, 14, 15, "🔍", mouseX, mouseY, theme.accent);
 
         drawBtn(context, bridge, uiCanvas, bx, bodyY + 24, bw, 14, "Type: " + TYPE_LABELS[typeFilter], mouseX, mouseY, false);
         drawBtn(context, bridge, uiCanvas, bx, bodyY + 40, bw, 14, "Spécial: " + SPECIAL_LABELS[specialFilter], mouseX, mouseY, false);
@@ -302,10 +312,15 @@ public class PokeStonksCustomGtsScreen extends Screen {
         }
 
         if (filtered.isEmpty()) {
-            String msg = activeTab == 1
-                    ? "Aucun flip >= +15% trouvé ici. Clique 'Charger + offres'."
-                    : (marketOffers.isEmpty() ? "Chargement des offres du GTS..." : "Aucune offre ne correspond.");
-            drawScaledText(context, this.textRenderer, msg, midX + 8, bodyY + 12, 0.64f, COLOR_MUTED, true);
+            String msg;
+            if (!searchDraft.isBlank()) {
+                msg = "Aucune offre pour \"" + searchDraft.trim() + "\" (essaie ex: \"raid\" ou \"raid shard\").";
+            } else if (activeTab == 1) {
+                msg = "Aucun flip >= +15% trouvé ici. Clique 'Scan 5p'.";
+            } else {
+                msg = marketOffers.isEmpty() ? "Chargement des offres du GTS..." : "Aucune offre ne correspond.";
+            }
+            drawScaledText(context, this.textRenderer, truncate(this.textRenderer, msg, midW - 16), midX + 8, bodyY + 12, 0.64f, COLOR_MUTED, true);
         } else {
             int ry = bodyY + 5;
             int rx = midX + 5;
@@ -924,7 +939,12 @@ public class PokeStonksCustomGtsScreen extends Screen {
             int bw = leftW - 10;
             if (mouseX >= bx && mouseX < bx + bw) {
                 if (mouseY >= bodyY + 6 && mouseY < bodyY + 21) {
-                    leftActiveField = 0;
+                    if (mouseX >= bx + bw - 14) {
+                        searchDebounceTicks = 0;
+                        triggerServerSearch(true);
+                    } else {
+                        leftActiveField = 0;
+                    }
                     return true;
                 }
                 if (mouseY >= bodyY + 24 && mouseY < bodyY + 38) {
@@ -970,6 +990,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
                     searchDraft = "";
                     minPriceDraft = "";
                     maxPriceDraft = "";
+                    searchDebounceTicks = 0;
+                    lastSentServerSearch = "";
                     typeFilter = 0;
                     specialFilter = 0;
                     qtyFilter = 0;
@@ -1239,6 +1261,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
                 if (leftActiveField == 0 && searchDraft.length() < 32) {
                     searchDraft += chr;
                     listScroll = 0;
+                    searchDebounceTicks = 12;
                     return true;
                 }
                 if (leftActiveField == 1 && Character.isDigit(chr) && minPriceDraft.length() < 12) {
@@ -1287,6 +1310,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
                 if (leftActiveField == 0 && !searchDraft.isEmpty()) {
                     searchDraft = searchDraft.substring(0, searchDraft.length() - 1);
                     listScroll = 0;
+                    searchDebounceTicks = 12;
                     return true;
                 }
                 if (leftActiveField == 1 && !minPriceDraft.isEmpty()) {
@@ -1318,11 +1342,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
             }
         }
         if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && (activeTab == 0 || activeTab == 1) && leftActiveField == 0) {
-            if (!searchDraft.isBlank()) {
-                sendCmd("gts gui recherche " + searchDraft.trim());
-            } else {
-                sendCmd("gts gui effacer");
-            }
+            searchDebounceTicks = 0;
+            triggerServerSearch(true);
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -1421,11 +1442,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
             if (qtyFilter == 2 && o.listing().getQuantity() <= 1) continue;
             if (minP > 0 && o.listing().getTotalPrice() < minP) continue;
             if (maxP > 0 && o.listing().getTotalPrice() > maxP) continue;
-            if (!normQ.isEmpty()) {
-                if (!normalize(o.listing().getDisplayName()).contains(normQ)
-                        && !normalize(o.seller()).contains(normQ)) {
-                    continue;
-                }
+            if (!normQ.isEmpty() && !matchesSearchQuery(o, normQ)) {
+                continue;
             }
             out.add(o);
         }
@@ -1595,6 +1613,68 @@ public class PokeStonksCustomGtsScreen extends Screen {
             }
         }
         return min == Double.MAX_VALUE ? 0.0 : min;
+    }
+
+    private void triggerServerSearch(boolean force) {
+        String q = searchDraft.trim();
+        if (!force && q.equals(lastSentServerSearch)) {
+            return;
+        }
+        if (q.isEmpty()) {
+            if (!lastSentServerSearch.isEmpty() || force) {
+                lastSentServerSearch = "";
+                sendCmd("gts gui effacer");
+            }
+            return;
+        }
+        if (force || q.length() >= 3) {
+            lastSentServerSearch = q;
+            sendCmd("gts gui recherche " + q);
+        }
+    }
+
+    private static boolean matchesSearchQuery(FullOffer o, String normQ) {
+        if (normQ.isEmpty()) return true;
+        String hayNorm = normalize(o.listing().getDisplayName()) + " "
+                + normalize(o.listing().getKey().getValue()) + " "
+                + normalize(o.seller()) + " "
+                + normalize(o.tooltipRaw());
+        if (hayNorm.contains(normQ)) return true;
+
+        String[] tokens = normQ.split("\\s+");
+        if (tokens.length > 1) {
+            boolean allMatch = true;
+            for (String tok : tokens) {
+                if (!tok.isEmpty() && !hayNorm.contains(tok)) {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (allMatch) return true;
+        }
+
+        String compactQ = compactAlnum(normQ);
+        if (!compactQ.isEmpty()) {
+            String hayCompact = compactAlnum(hayNorm);
+            if (hayCompact.contains(compactQ)) return true;
+            if (compactQ.endsWith("s") && compactQ.length() > 3) {
+                String singular = compactQ.substring(0, compactQ.length() - 1);
+                if (hayCompact.contains(singular)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static String compactAlnum(String s) {
+        if (s == null || s.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isLetterOrDigit(c)) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     private static String getMdsVar(String name) {
