@@ -224,6 +224,11 @@ public final class PokeStonksInGameHud {
     private static int chatWarpBtnY1 = -1;
     private static int chatWarpBtnX2 = -1;
     private static int chatWarpBtnY2 = -1;
+    private static int chatTeamBtnX1 = -1;
+    private static int chatTeamBtnY1 = -1;
+    private static int chatTeamBtnX2 = -1;
+    private static int chatTeamBtnY2 = -1;
+    private static boolean openTeamBuilderPending = false;
 
     public static boolean isOpenWorldMapKey(int keyCode, int scanCode) {
         return openWorldMapKey != null && openWorldMapKey.matchesKey(keyCode, scanCode);
@@ -316,6 +321,10 @@ public final class PokeStonksInGameHud {
             }));
             dispatcher.register(ClientCommandManager.literal("pokewarp").executes(ctx -> {
                 openWarpsPending = true;
+                return 1;
+            }));
+            dispatcher.register(ClientCommandManager.literal("poketeam").executes(ctx -> {
+                openTeamBuilderPending = true;
                 return 1;
             }));
             dispatcher.register(ClientCommandManager.literal("pokestonks").executes(ctx -> {
@@ -417,6 +426,10 @@ public final class PokeStonksInGameHud {
             if (openWarpsPending) {
                 openWarpsPending = false;
                 client.setScreen(new PokeStonksWarpScreen(null));
+            }
+            if (openTeamBuilderPending) {
+                openTeamBuilderPending = false;
+                client.setScreen(new PokeStonksTeamBuilderScreen(null));
             }
             while (openEditorKey.wasPressed()) {
                 client.setScreen(new PokeStonksHudEditorScreen(null));
@@ -538,6 +551,10 @@ public final class PokeStonksInGameHud {
                         }
                         if (mouseX >= chatWarpBtnX1 && mouseX <= chatWarpBtnX2 && mouseY >= chatWarpBtnY1 && mouseY <= chatWarpBtnY2) {
                             client.setScreen(new PokeStonksWarpScreen(scr));
+                            return false;
+                        }
+                        if (mouseX >= chatTeamBtnX1 && mouseX <= chatTeamBtnX2 && mouseY >= chatTeamBtnY1 && mouseY <= chatTeamBtnY2) {
+                            client.setScreen(new PokeStonksTeamBuilderScreen(scr));
                             return false;
                         }
                         if (PokeStonksQuestTracker.handleMouseClick(mouseX, mouseY)) {
@@ -749,6 +766,7 @@ public final class PokeStonksInGameHud {
             chatPmBtnX1 = chatPmBtnY1 = chatPmBtnX2 = chatPmBtnY2 = -1;
             chatGtsBtnX1 = chatGtsBtnY1 = chatGtsBtnX2 = chatGtsBtnY2 = -1;
             chatWarpBtnX1 = chatWarpBtnY1 = chatWarpBtnX2 = chatWarpBtnY2 = -1;
+            chatTeamBtnX1 = chatTeamBtnY1 = chatTeamBtnX2 = chatTeamBtnY2 = -1;
         }
     }
 
@@ -820,6 +838,18 @@ public final class PokeStonksInGameHud {
         drawGtsWindowPanel(context, canvasBridge, uiCanvas, warpBx, by, warpBtnW, btnH, 6.0f);
         drawGtsPill(context, canvasBridge, uiCanvas, warpBx + 2, by + 2, warpBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
         context.drawText(tr, warpLabel, warpBx + 8, by + 5, COLOR_GOLD, true);
+
+        String teamLabel = "✦ Team IA";
+        int teamBtnW = tr.getWidth(teamLabel) + 16;
+        int teamBx = warpBx + warpBtnW + 6;
+        chatTeamBtnX1 = teamBx;
+        chatTeamBtnY1 = by;
+        chatTeamBtnX2 = teamBx + teamBtnW;
+        chatTeamBtnY2 = by + btnH;
+
+        drawGtsWindowPanel(context, canvasBridge, uiCanvas, teamBx, by, teamBtnW, btnH, 6.0f);
+        drawGtsPill(context, canvasBridge, uiCanvas, teamBx + 2, by + 2, teamBtnW - 4, btnH - 4, 4.5f, COLOR_PILL_DARK, COLOR_GREEN);
+        context.drawText(tr, teamLabel, teamBx + 8, by + 5, COLOR_GREEN, true);
     }
 
     /**

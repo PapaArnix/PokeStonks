@@ -127,15 +127,21 @@ public class PokeStonksCustomPcScreen extends Screen {
 
         // Règle de boîte cliquable dans le header
         int ruleX = navX + 98;
-        int ruleW = 98;
+        int ruleW = 82;
         drawGtsPill(context, bridge, uiCanvas, ruleX, wy + 8, ruleW, 14, 4.0f, COLOR_PILL_BG, curRule.color);
-        int rlw = Math.round(this.textRenderer.getWidth(curRule.label) * 0.64f);
-        drawScaledText(context, this.textRenderer, curRule.label, ruleX + Math.max(4, (ruleW - rlw) / 2), wy + 12, 0.64f, curRule.color, true);
+        int rlw = Math.round(this.textRenderer.getWidth(curRule.label) * 0.60f);
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, curRule.label, ruleW - 6),
+                ruleX + Math.max(4, (ruleW - rlw) / 2), wy + 12, 0.60f, curRule.color, true);
 
         // Bouton PC Classique
-        int clsW = 68;
+        int clsW = 60;
         int clsX = wx + winW - 24 - clsW - 5;
         drawMiniBtn(context, bridge, uiCanvas, clsX, wy + 8, clsW, 14, "PC Classique", mouseX, mouseY, COLOR_SUBTEXT);
+
+        // Bouton Team Builder IA
+        int teamW = 58;
+        int teamX = clsX - teamW - 4;
+        drawMiniBtn(context, bridge, uiCanvas, teamX, wy + 8, teamW, 14, "✦ Team IA", mouseX, mouseY, COLOR_GREEN);
 
         // Bouton Fermer
         int closeX = wx + winW - 22;
@@ -534,7 +540,7 @@ public class PokeStonksCustomPcScreen extends Screen {
         }
 
         // PC Classique
-        int clsW = 68;
+        int clsW = 60;
         int clsX = wx + winW - 24 - clsW - 5;
         if (mouseX >= clsX && mouseX < clsX + clsW && mouseY >= wy + 8 && mouseY < wy + 22) {
             GtsConfig.get().customPcHud = false;
@@ -542,6 +548,16 @@ public class PokeStonksCustomPcScreen extends Screen {
             this.close();
             if (this.client != null && this.client.player != null) {
                 this.client.player.sendMessage(Text.literal("§e[PokéStonks] PC Classique réactivé (réouvrez votre PC)."), false);
+            }
+            return true;
+        }
+
+        // Team Builder IA
+        int teamW = 58;
+        int teamX = clsX - teamW - 4;
+        if (mouseX >= teamX && mouseX < teamX + teamW && mouseY >= wy + 8 && mouseY < wy + 22) {
+            if (this.client != null) {
+                this.client.setScreen(new PokeStonksTeamBuilderScreen(this, this.pc, this.party));
             }
             return true;
         }
@@ -559,7 +575,7 @@ public class PokeStonksCustomPcScreen extends Screen {
                 return true;
             }
             int ruleX = navX + 98;
-            if (mouseX >= ruleX && mouseX < ruleX + 98 && !isSorting()) {
+            if (mouseX >= ruleX && mouseX < ruleX + 82 && !isSorting()) {
                 cycleBoxRule(currentBox);
                 return true;
             }
