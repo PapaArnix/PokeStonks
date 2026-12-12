@@ -61,14 +61,20 @@ public class PokeStonksCustomGtsScreen extends Screen {
 
     private static final String[] SORT_LABELS = {"Moins cher", "Plus cher", "Rentabilité 30j", "Nom"};
     private static final String[] TYPE_LABELS = {"Tout", "Pokémon", "Objets"};
+    private static final String[] SPECIAL_LABELS = {"Tout", "✦ Shiny", "★ Flips 30j", "★ Alertes"};
+    private static final String[] QTY_LABELS = {"Tout", "Unité (x1)", "En lot (x2+)"};
 
     private final PriceHistoryRepository repository;
     private int activeTab = 0; // 0=Marché, 1=Achat-Revente, 2=Alertes & Bilan, 3=Mes Ventes, 4=Vendre
     private int typeFilter = 0; // 0=Tout, 1=Pokémon, 2=Objets
+    private int specialFilter = 0; // 0=Tout, 1=Shiny, 2=Flips, 3=Alertes
+    private int qtyFilter = 0; // 0=Tout, 1=x1, 2=x2+
     private int sortMode = 0; // 0=Moins cher, 1=Plus cher, 2=Rentabilité 30j, 3=Nom
 
     private String searchDraft = "";
-    private boolean searchFocused = true;
+    private String minPriceDraft = "";
+    private String maxPriceDraft = "";
+    private int leftActiveField = 0; // 0=search, 1=minPrice, 2=maxPrice, -1=none
     private int listScroll = 0;
     private int alertScroll = 0;
     private int txScroll = 0;
@@ -218,16 +224,35 @@ public class PokeStonksCustomGtsScreen extends Screen {
         int bx = leftX + 5;
         int bw = leftW - 10;
         drawGtsPill(context, bridge, uiCanvas, bx, bodyY + 6, bw, 15, 4.0f, COLOR_PILL_DARK,
-                searchFocused ? theme.accent : COLOR_PILL_BORDER);
-        String qVis = searchDraft.isEmpty() && !searchFocused ? "🔍 Rechercher..." : searchDraft;
-        if (searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) qVis += "_";
+                leftActiveField == 0 ? theme.accent : COLOR_PILL_BORDER);
+        String qVis = searchDraft.isEmpty() && leftActiveField != 0 ? "🔍 Rechercher..." : searchDraft;
+        if (leftActiveField == 0 && (System.currentTimeMillis() / 500L) % 2L == 0L) qVis += "_";
         drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qVis, bw - 12),
-                bx + 4, bodyY + 10, 0.64f, searchDraft.isEmpty() && !searchFocused ? COLOR_MUTED : COLOR_WHITE, true);
+                bx + 4, bodyY + 10, 0.64f, searchDraft.isEmpty() && leftActiveField != 0 ? COLOR_MUTED : COLOR_WHITE, true);
 
-        drawBtn(context, bridge, uiCanvas, bx, bodyY + 25, bw, 14, "Type: " + TYPE_LABELS[typeFilter], mouseX, mouseY, false);
-        drawBtn(context, bridge, uiCanvas, bx, bodyY + 42, bw, 14, "Tri: " + SORT_LABELS[sortMode], mouseX, mouseY, false);
-        drawBtn(context, bridge, uiCanvas, bx, bodyY + 59, bw, 14, "⟳ Charger + offres", mouseX, mouseY, false);
-        drawBtn(context, bridge, uiCanvas, bx, bodyY + 76, bw, 14, "✕ Effacer filtres", mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 24, bw, 14, "Type: " + TYPE_LABELS[typeFilter], mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 40, bw, 14, "Spécial: " + SPECIAL_LABELS[specialFilter], mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 56, bw, 14, "Lot: " + QTY_LABELS[qtyFilter], mouseX, mouseY, false);
+
+        // Prix Min / Max ($)
+        int halfW = (bw - 4) / 2;
+        drawGtsPill(context, bridge, uiCanvas, bx, bodyY + 72, halfW, 14, 3.5f, COLOR_PILL_DARK,
+                leftActiveField == 1 ? theme.accent : COLOR_PILL_BORDER);
+        String minTxt = minPriceDraft.isEmpty() && leftActiveField != 1 ? "Min $" : minPriceDraft;
+        if (leftActiveField == 1 && (System.currentTimeMillis() / 500L) % 2L == 0L) minTxt += "_";
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, minTxt, halfW - 6),
+                bx + 3, bodyY + 76, 0.58f, minPriceDraft.isEmpty() && leftActiveField != 1 ? COLOR_MUTED : COLOR_WHITE, true);
+
+        drawGtsPill(context, bridge, uiCanvas, bx + halfW + 4, bodyY + 72, halfW, 14, 3.5f, COLOR_PILL_DARK,
+                leftActiveField == 2 ? theme.accent : COLOR_PILL_BORDER);
+        String maxTxt = maxPriceDraft.isEmpty() && leftActiveField != 2 ? "Max $" : maxPriceDraft;
+        if (leftActiveField == 2 && (System.currentTimeMillis() / 500L) % 2L == 0L) maxTxt += "_";
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, maxTxt, halfW - 6),
+                bx + halfW + 7, bodyY + 76, 0.58f, maxPriceDraft.isEmpty() && leftActiveField != 2 ? COLOR_MUTED : COLOR_WHITE, true);
+
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 89, bw, 14, "Tri: " + SORT_LABELS[sortMode], mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 105, bw, 14, "⟳ Charger + offres", mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 121, bw, 14, "✕ Effacer filtres", mouseX, mouseY, false);
 
         // Résumé rapide en bas à gauche
         int netY = bodyY + bodyH - 42;
@@ -680,24 +705,42 @@ public class PokeStonksCustomGtsScreen extends Screen {
             py[i] = py0 + ph - (float) (yr * ph);
         }
 
-        // Aire dorée translucide sous la courbe pour la lisibilité
+        // Courbe arrondie (Spline Catmull-Rom) + aire dégradée pour une lecture fluide
         if (n >= 2) {
-            int baseBottom = py0 + ph;
-            for (int x = px0; x <= px0 + pw; x += 2) {
-                float t = (float) (x - px0) / Math.max(1, pw);
-                float seg = t * (n - 1);
-                int idx0 = Math.min(n - 2, Math.max(0, (int) Math.floor(seg)));
-                float frac = seg - idx0;
-                float interpY = py[idx0] + (py[idx0 + 1] - py[idx0]) * frac;
-                int topY = Math.max(py0, Math.min(baseBottom, Math.round(interpY)));
-                if (topY < baseBottom) {
-                    context.fill(x, topY, Math.min(px0 + pw, x + 2), baseBottom, 0x26FFD11A);
+            int stepsPerSeg = 10;
+            int totalPts = (n - 1) * stepsPerSeg + 1;
+            float[] sx = new float[totalPts];
+            float[] sy = new float[totalPts];
+            int k = 0;
+            for (int i = 0; i < n - 1; i++) {
+                float x0 = px[Math.max(0, i - 1)], y0 = py[Math.max(0, i - 1)];
+                float x1 = px[i], y1 = py[i];
+                float x2 = px[i + 1], y2 = py[i + 1];
+                float x3 = px[Math.min(n - 1, i + 2)], y3 = py[Math.min(n - 1, i + 2)];
+                for (int s = 0; s < stepsPerSeg; s++) {
+                    float t = (float) s / stepsPerSeg;
+                    sx[k] = catmullRom(x0, x1, x2, x3, t);
+                    sy[k] = Math.max(py0, Math.min(py0 + ph, catmullRom(y0, y1, y2, y3, t)));
+                    k++;
                 }
             }
+            sx[k] = px[n - 1];
+            sy[k] = py[n - 1];
+
+            int baseBottom = py0 + ph;
+            for (int x = px0; x <= px0 + pw; x++) {
+                float t = (float) (x - px0) / Math.max(1, pw);
+                int idx = Math.min(totalPts - 1, Math.max(0, Math.round(t * (totalPts - 1))));
+                int topY = Math.max(py0, Math.min(baseBottom, Math.round(sy[idx])));
+                if (topY < baseBottom) {
+                    context.fill(x, topY, x + 1, baseBottom, 0x26FFD11A);
+                }
+            }
+
             Matrix4f mat = context.getMatrices().peek().getPositionMatrix();
-            VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.5));
-            for (int i = 0; i < n; i++) {
-                vc.vertex(mat, px[i], py[i], 0.0f).color(255, 209, 26, 255);
+            VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.6));
+            for (int i = 0; i < totalPts; i++) {
+                vc.vertex(mat, sx[i], sy[i], 0.0f).color(255, 209, 26, 255);
             }
             context.draw();
         }
@@ -707,6 +750,15 @@ public class PokeStonksCustomGtsScreen extends Screen {
             context.fill(cx - 1, cy - 1, cx + 2, cy + 2,
                     points.get(i).unitPrice <= stats.average30d() ? COLOR_GREEN : COLOR_RED_URGENT);
         }
+    }
+
+    private static float catmullRom(float p0, float p1, float p2, float p3, float t) {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return 0.5f * ((2.0f * p1)
+                + (-p0 + p2) * t
+                + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2
+                + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
     }
 
     @Override
@@ -765,33 +817,52 @@ public class PokeStonksCustomGtsScreen extends Screen {
             int bw = leftW - 10;
             if (mouseX >= bx && mouseX < bx + bw) {
                 if (mouseY >= bodyY + 6 && mouseY < bodyY + 21) {
-                    searchFocused = true;
+                    leftActiveField = 0;
                     return true;
                 }
-                if (mouseY >= bodyY + 25 && mouseY < bodyY + 39) {
+                if (mouseY >= bodyY + 24 && mouseY < bodyY + 38) {
                     typeFilter = (typeFilter + 1) % TYPE_LABELS.length;
                     listScroll = 0;
                     return true;
                 }
-                if (mouseY >= bodyY + 42 && mouseY < bodyY + 56) {
+                if (mouseY >= bodyY + 40 && mouseY < bodyY + 54) {
+                    specialFilter = (specialFilter + 1) % SPECIAL_LABELS.length;
+                    listScroll = 0;
+                    return true;
+                }
+                if (mouseY >= bodyY + 56 && mouseY < bodyY + 70) {
+                    qtyFilter = (qtyFilter + 1) % QTY_LABELS.length;
+                    listScroll = 0;
+                    return true;
+                }
+                int halfW = (bw - 4) / 2;
+                if (mouseY >= bodyY + 72 && mouseY < bodyY + 86) {
+                    leftActiveField = (mouseX < bx + halfW + 2) ? 1 : 2;
+                    return true;
+                }
+                if (mouseY >= bodyY + 89 && mouseY < bodyY + 103) {
                     sortMode = (sortMode + 1) % SORT_LABELS.length;
                     listScroll = 0;
                     return true;
                 }
-                if (mouseY >= bodyY + 59 && mouseY < bodyY + 73) {
+                if (mouseY >= bodyY + 105 && mouseY < bodyY + 119) {
                     sendCmd("gts gui plus");
                     return true;
                 }
-                if (mouseY >= bodyY + 76 && mouseY < bodyY + 90) {
+                if (mouseY >= bodyY + 121 && mouseY < bodyY + 135) {
                     searchDraft = "";
+                    minPriceDraft = "";
+                    maxPriceDraft = "";
                     typeFilter = 0;
+                    specialFilter = 0;
+                    qtyFilter = 0;
                     sortMode = 0;
                     listScroll = 0;
                     sendCmd("gts gui effacer");
                     return true;
                 }
             }
-            searchFocused = false;
+            leftActiveField = -1;
 
             int midX = leftX + leftW + 5;
             int rightW = Math.max(152, Math.round(winW * 0.27f));
@@ -1014,10 +1085,22 @@ public class PokeStonksCustomGtsScreen extends Screen {
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (chr >= 32 && chr != 127) {
-            if ((activeTab == 0 || activeTab == 1) && searchFocused && searchDraft.length() < 32) {
-                searchDraft += chr;
-                listScroll = 0;
-                return true;
+            if (activeTab == 0 || activeTab == 1) {
+                if (leftActiveField == 0 && searchDraft.length() < 32) {
+                    searchDraft += chr;
+                    listScroll = 0;
+                    return true;
+                }
+                if (leftActiveField == 1 && Character.isDigit(chr) && minPriceDraft.length() < 12) {
+                    minPriceDraft += chr;
+                    listScroll = 0;
+                    return true;
+                }
+                if (leftActiveField == 2 && Character.isDigit(chr) && maxPriceDraft.length() < 12) {
+                    maxPriceDraft += chr;
+                    listScroll = 0;
+                    return true;
+                }
             }
             if (activeTab == 2) {
                 if (alertActiveField == 0 && alertQueryDraft.length() < 32) {
@@ -1050,10 +1133,22 @@ public class PokeStonksCustomGtsScreen extends Screen {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-            if ((activeTab == 0 || activeTab == 1) && searchFocused && !searchDraft.isEmpty()) {
-                searchDraft = searchDraft.substring(0, searchDraft.length() - 1);
-                listScroll = 0;
-                return true;
+            if (activeTab == 0 || activeTab == 1) {
+                if (leftActiveField == 0 && !searchDraft.isEmpty()) {
+                    searchDraft = searchDraft.substring(0, searchDraft.length() - 1);
+                    listScroll = 0;
+                    return true;
+                }
+                if (leftActiveField == 1 && !minPriceDraft.isEmpty()) {
+                    minPriceDraft = minPriceDraft.substring(0, minPriceDraft.length() - 1);
+                    listScroll = 0;
+                    return true;
+                }
+                if (leftActiveField == 2 && !maxPriceDraft.isEmpty()) {
+                    maxPriceDraft = maxPriceDraft.substring(0, maxPriceDraft.length() - 1);
+                    listScroll = 0;
+                    return true;
+                }
             }
             if (activeTab == 2) {
                 if (alertActiveField == 0 && !alertQueryDraft.isEmpty()) {
@@ -1072,7 +1167,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
                 return true;
             }
         }
-        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && (activeTab == 0 || activeTab == 1) && searchFocused) {
+        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && (activeTab == 0 || activeTab == 1) && leftActiveField == 0) {
             if (!searchDraft.isBlank()) {
                 sendCmd("gts gui recherche " + searchDraft.trim());
             } else {
@@ -1161,11 +1256,20 @@ public class PokeStonksCustomGtsScreen extends Screen {
 
     private List<FullOffer> getFilteredOffers() {
         String normQ = normalize(searchDraft);
+        double minP = parseDoubleSafe(minPriceDraft);
+        double maxP = parseDoubleSafe(maxPriceDraft);
         List<FullOffer> out = new ArrayList<>();
         for (FullOffer o : marketOffers) {
             if (activeTab == 1 && o.flip() == null) continue;
             if (typeFilter == 1 && !o.isPokemon()) continue;
             if (typeFilter == 2 && o.isPokemon()) continue;
+            if (specialFilter == 1 && (!o.isPokemon() || !o.listing().getKey().getValue().contains("shiny=true"))) continue;
+            if (specialFilter == 2 && o.flip() == null) continue;
+            if (specialFilter == 3 && !o.alertMatch()) continue;
+            if (qtyFilter == 1 && o.listing().getQuantity() != 1) continue;
+            if (qtyFilter == 2 && o.listing().getQuantity() <= 1) continue;
+            if (minP > 0 && o.listing().getTotalPrice() < minP) continue;
+            if (maxP > 0 && o.listing().getTotalPrice() > maxP) continue;
             if (!normQ.isEmpty()) {
                 if (!normalize(o.listing().getDisplayName()).contains(normQ)
                         && !normalize(o.seller()).contains(normQ)) {

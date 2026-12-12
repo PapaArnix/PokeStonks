@@ -362,34 +362,48 @@ public class GtsChartOverlay {
             py[i] = plotY + plotH - (float) (yRatio * plotH);
         }
 
-        // Remplissage doux sous la courbe pour la lisibilité
+        // Courbe arrondie (Spline Catmull-Rom) + aire dorée translucide sous la courbe
         if (n >= 2) {
-            int baseBottom = plotY + plotH;
-            for (int x = plotX; x <= plotX + plotW; x += 2) {
-                float t = (float) (x - plotX) / Math.max(1, plotW);
-                float seg = t * (n - 1);
-                int idx0 = Math.min(n - 2, Math.max(0, (int) Math.floor(seg)));
-                float frac = seg - idx0;
-                float interpY = py[idx0] + (py[idx0 + 1] - py[idx0]) * frac;
-                int topY = Math.max(plotY, Math.min(baseBottom, Math.round(interpY)));
-                if (topY < baseBottom) {
-                    context.fill(x, topY, Math.min(plotX + plotW, x + 2), baseBottom, 0x26FFD11A);
+            int stepsPerSeg = 10;
+            int totalPts = (n - 1) * stepsPerSeg + 1;
+            float[] sx = new float[totalPts];
+            float[] sy = new float[totalPts];
+            int k = 0;
+            for (int i = 0; i < n - 1; i++) {
+                float x0 = px[Math.max(0, i - 1)], y0 = py[Math.max(0, i - 1)];
+                float x1 = px[i], y1 = py[i];
+                float x2 = px[i + 1], y2 = py[i + 1];
+                float x3 = px[Math.min(n - 1, i + 2)], y3 = py[Math.min(n - 1, i + 2)];
+                for (int s = 0; s < stepsPerSeg; s++) {
+                    float t = (float) s / stepsPerSeg;
+                    sx[k] = catmullRom(x0, x1, x2, x3, t);
+                    sy[k] = Math.max(plotY, Math.min(plotY + plotH, catmullRom(y0, y1, y2, y3, t)));
+                    k++;
                 }
             }
-        }
+            sx[k] = px[n - 1];
+            sy[k] = py[n - 1];
 
-        // 2. Courbe jaune doré (0xFFFFD11A) tracée via VertexConsumer (épaisseur 2.5)
-        if (n >= 2) {
+            int baseBottom = plotY + plotH;
+            for (int x = plotX; x <= plotX + plotW; x++) {
+                float t = (float) (x - plotX) / Math.max(1, plotW);
+                int idx = Math.min(totalPts - 1, Math.max(0, Math.round(t * (totalPts - 1))));
+                int topY = Math.max(plotY, Math.min(baseBottom, Math.round(sy[idx])));
+                if (topY < baseBottom) {
+                    context.fill(x, topY, x + 1, baseBottom, 0x26FFD11A);
+                }
+            }
+
             Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-            VertexConsumer lineConsumer = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.5));
+            VertexConsumer lineConsumer = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.6));
 
             int a = (COLOR_CURVE_GOLD >>> 24) & 0xFF;
             int r = (COLOR_CURVE_GOLD >>> 16) & 0xFF;
             int g = (COLOR_CURVE_GOLD >>> 8) & 0xFF;
             int b = COLOR_CURVE_GOLD & 0xFF;
 
-            for (int i = 0; i < n; i++) {
-                lineConsumer.vertex(matrix, px[i], py[i], 0.0f).color(r, g, b, a);
+            for (int i = 0; i < totalPts; i++) {
+                lineConsumer.vertex(matrix, sx[i], sy[i], 0.0f).color(r, g, b, a);
             }
             context.draw();
         }
@@ -401,6 +415,15 @@ public class GtsChartOverlay {
             int ptColor = points.get(i).unitPrice <= stats.average30d() ? COLOR_GOOD_DEAL : COLOR_OVERPRICED;
             context.fill(cx - 1, cy - 1, cx + 2, cy + 2, ptColor);
         }
+    }
+
+    private static float catmullRom(float p0, float p1, float p2, float p3, float t) {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return 0.5f * ((2.0f * p1)
+                + (-p0 + p2) * t
+                + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2
+                + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
     }
 
     private static String formatCompactPrice(double val) {
