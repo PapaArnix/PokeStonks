@@ -112,48 +112,46 @@ public class GtsChartOverlay {
         Object uiCanvas = (bridge != null && bridge.isValid()) ? bridge.createCanvas(context) : null;
 
         // =====================================================================
-        // 1. FOND DU PANNEAU (Identique au style gts_panneau_filtres / charte PokeIsland)
+        // 1. FOND DU PANNEAU (Style PokéStonks assorti au thème actif, haute lisibilité)
         // =====================================================================
+        PokeStonksTheme theme = PokeStonksTheme.current();
         if (uiCanvas != null) {
-            // Reproduction exacte de gts_panneau_filtres (rayon 16px, bordure dégradée #6AB3F2->#4A9ADF, fond #2E84E0->#1F72C9)
-            bridge.drawPanel(uiCanvas, panelX, panelY, panelW, panelH, 16f * s, COLOR_OUTER_TOP, COLOR_OUTER_BOTTOM);
+            bridge.drawPanel(uiCanvas, panelX, panelY, panelW, panelH, 12f * s, theme.accent, theme.accentBottom);
             float inset = Math.max(1.5f, 2f * s);
-            bridge.drawPanel(uiCanvas, panelX + inset, panelY + inset, panelW - inset * 2, panelH - inset * 2, 14f * s, COLOR_INNER_TOP, COLOR_INNER_BOTTOM);
+            bridge.drawPanel(uiCanvas, panelX + inset, panelY + inset, panelW - inset * 2, panelH - inset * 2,
+                    10f * s, 0xF2081529, 0xF2040D1A);
         } else {
-            context.fill(panelX, panelY, panelX + panelW, panelY + panelH, COLOR_CARD_BG_FALLBACK);
-            drawBorder(context, panelX, panelY, panelW, panelH, COLOR_CARD_BORDER_FALLBACK);
+            context.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF2081529);
+            drawBorder(context, panelX, panelY, panelW, panelH, theme.accent);
         }
 
         int pad = Math.max(6, Math.round(11 * s));
         int innerX = panelX + pad;
         int innerW = Math.max(60, panelW - (pad * 2));
-        int cursorY = panelY + Math.max(6, Math.round(12 * s));
+        int cursorY = panelY + Math.max(6, Math.round(10 * s));
 
         // =====================================================================
-        // 2. EN-TÊTE : "POKÉSTONKS · 30J"
+        // 2. EN-TÊTE : "✦ POKÉSTONKS · COURBE 30J"
         // =====================================================================
-        if (uiCanvas != null && bridge.paintStyle(uiCanvas, "gts_section", innerX, cursorY, innerW, Math.round(10 * s), "POKÉSTONKS · 30J")) {
-            cursorY += Math.round(15 * s);
-        } else {
-            context.drawTextWithShadow(textRenderer, "POKÉSTONKS · 30J", innerX, cursorY, COLOR_TEXT_MUTED);
-            cursorY += 13;
-        }
+        PokeStonksInGameHud.drawScaledText(context, textRenderer, "✦ POKÉSTONKS · 30J",
+                innerX, cursorY, Math.max(0.68f, 0.78f * s), theme.accent, true);
+        cursorY += Math.max(11, Math.round(14 * s));
 
         // =====================================================================
-        // 3. ZONE DU GRAPHIQUE (Courbe 30j + Moyenne pointillée)
+        // 3. ZONE DU GRAPHIQUE (Courbe 30j haute lisibilité)
         // =====================================================================
-        int chartH = Math.max(58, Math.round(132 * s));
+        int chartH = Math.max(64, Math.round(134 * s));
         int chartX = innerX;
         int chartY = cursorY;
         int chartW = innerW;
 
         if (uiCanvas != null) {
-            bridge.drawPanel(uiCanvas, chartX, chartY, chartW, chartH, 12f * s, COLOR_CHART_BG, COLOR_CHART_BG_BOTTOM);
-            bridge.drawBorder(uiCanvas, chartX, chartY, chartW, chartH, 12f * s, Math.max(1.2f, 2f * s), COLOR_CHART_BORDER);
+            bridge.drawPanel(uiCanvas, chartX, chartY, chartW, chartH, 9f * s, 0xEE05101F, 0xEE030A14);
+            bridge.drawBorder(uiCanvas, chartX, chartY, chartW, chartH, 9f * s, Math.max(1.2f, 1.8f * s), theme.pillBorder);
             bridge.flush(uiCanvas);
         } else {
-            context.fill(chartX, chartY, chartX + chartW, chartY + chartH, 0xFF102B52);
-            drawBorder(context, chartX, chartY, chartW, chartH, 0xFF285999);
+            context.fill(chartX, chartY, chartX + chartW, chartY + chartH, 0xEE05101F);
+            drawBorder(context, chartX, chartY, chartW, chartH, theme.pillBorder);
         }
 
         renderChartContents(context, textRenderer, chartX, chartY, chartW, chartH, stats);
@@ -311,12 +309,14 @@ public class GtsChartOverlay {
         }
 
         List<PricePoint> points = stats.points();
-        int marginX = 8;
-        int marginY = 8;
-        int plotX = chartX + marginX;
-        int plotY = chartY + marginY;
-        int plotW = Math.max(10, chartW - marginX * 2);
-        int plotH = Math.max(10, chartH - marginY * 2);
+        int marginLeft = 6;
+        int marginRight = 6;
+        int marginTop = 12;
+        int marginBottom = 12;
+        int plotX = chartX + marginLeft;
+        int plotY = chartY + marginTop;
+        int plotW = Math.max(10, chartW - marginLeft - marginRight);
+        int plotH = Math.max(10, chartH - marginTop - marginBottom);
 
         double minVal = stats.min30d();
         double maxVal = stats.max30d();
@@ -326,11 +326,27 @@ public class GtsChartOverlay {
             minVal = Math.max(0.0, maxVal - range / 2.0);
         }
 
-        // 1. Ligne de moyenne : Trait horizontal pointillé blanc semi-transparent (0x88FFFFFF)
+        // Grille horizontale légère (25%, 50%, 75%)
+        for (int g = 1; g <= 3; g++) {
+            int gy = plotY + Math.round(plotH * (g / 4.0f));
+            context.fill(plotX, gy, plotX + plotW, gy + 1, 0x22FFFFFF);
+        }
+
+        // Labels Min / Max directement sur le graphe
+        PokeStonksInGameHud.drawScaledText(context, textRenderer, "Max " + formatCompactPrice(maxVal),
+                chartX + 4, chartY + 3, 0.56f, COLOR_OVERPRICED, true);
+        String minLbl = "Min " + formatCompactPrice(minVal);
+        int mlw = Math.round(textRenderer.getWidth(minLbl) * 0.56f);
+        PokeStonksInGameHud.drawScaledText(context, textRenderer, minLbl,
+                chartX + chartW - 4 - mlw, chartY + chartH - 8, 0.56f, COLOR_GOOD_DEAL, true);
+        PokeStonksInGameHud.drawScaledText(context, textRenderer, points.size() + " relevés",
+                chartX + 4, chartY + chartH - 8, 0.56f, COLOR_TEXT_MUTED, true);
+
+        // 1. Ligne de moyenne : Trait horizontal pointillé or semi-transparent
         double avgNorm = (stats.average30d() - minVal) / range;
         avgNorm = Math.max(0.0, Math.min(1.0, avgNorm));
         int avgY = plotY + plotH - (int) Math.round(avgNorm * plotH);
-        drawDashedHorizontalLine(context, plotX, plotX + plotW, avgY, 3, 2, COLOR_AVG_DASHED);
+        drawDashedHorizontalLine(context, plotX, plotX + plotW, avgY, 4, 2, 0xAAFFE74B);
 
         int n = points.size();
         float[] px = new float[n];
@@ -346,10 +362,26 @@ public class GtsChartOverlay {
             py[i] = plotY + plotH - (float) (yRatio * plotH);
         }
 
-        // 2. Courbe jaune doré (0xFFFFD11A) tracée via VertexConsumer (RenderLayer.getDebugLineStrip(2.0))
+        // Remplissage doux sous la courbe pour la lisibilité
+        if (n >= 2) {
+            int baseBottom = plotY + plotH;
+            for (int x = plotX; x <= plotX + plotW; x += 2) {
+                float t = (float) (x - plotX) / Math.max(1, plotW);
+                float seg = t * (n - 1);
+                int idx0 = Math.min(n - 2, Math.max(0, (int) Math.floor(seg)));
+                float frac = seg - idx0;
+                float interpY = py[idx0] + (py[idx0 + 1] - py[idx0]) * frac;
+                int topY = Math.max(plotY, Math.min(baseBottom, Math.round(interpY)));
+                if (topY < baseBottom) {
+                    context.fill(x, topY, Math.min(plotX + plotW, x + 2), baseBottom, 0x26FFD11A);
+                }
+            }
+        }
+
+        // 2. Courbe jaune doré (0xFFFFD11A) tracée via VertexConsumer (épaisseur 2.5)
         if (n >= 2) {
             Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-            VertexConsumer lineConsumer = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.0));
+            VertexConsumer lineConsumer = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.5));
 
             int a = (COLOR_CURVE_GOLD >>> 24) & 0xFF;
             int r = (COLOR_CURVE_GOLD >>> 16) & 0xFF;
@@ -362,12 +394,19 @@ public class GtsChartOverlay {
             context.draw();
         }
 
-        // 3. Points blancs sur chaque relevé
+        // 3. Points colorés selon l'écart à la moyenne (vert <= moy, rouge > moy)
         for (int i = 0; i < n; i++) {
             int cx = Math.round(px[i]);
             int cy = Math.round(py[i]);
-            context.fill(cx - 1, cy - 1, cx + 2, cy + 2, COLOR_POINT_WHITE);
+            int ptColor = points.get(i).unitPrice <= stats.average30d() ? COLOR_GOOD_DEAL : COLOR_OVERPRICED;
+            context.fill(cx - 1, cy - 1, cx + 2, cy + 2, ptColor);
         }
+    }
+
+    private static String formatCompactPrice(double val) {
+        if (val >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", val / 1_000_000.0);
+        if (val >= 1_000) return String.format(Locale.ROOT, "%.0fk", val / 1_000.0);
+        return String.format(Locale.ROOT, "%.0f", val);
     }
 
     private void drawDashedHorizontalLine(DrawContext context, int x1, int x2, int y, int dashLen, int gapLen, int color) {

@@ -144,6 +144,22 @@ public class GtsScreenInspector {
         return true;
     }
 
+    public int[] getWindowBounds(Screen screen) {
+        if (screen != null && "fr.pokeisland.hud.screen.NativeMenuScreen".equals(screen.getClass().getName())) {
+            NativeHudReflectionCache hudCache = getOrInitNativeHudCache(screen);
+            if (hudCache != null && hudCache.isValid()) {
+                int[] fenetreRect = hudCache.getElementRectById(screen, "fenetre");
+                if (fenetreRect != null && fenetreRect[2] > 0 && fenetreRect[3] > 0) {
+                    return fenetreRect;
+                }
+            }
+        }
+        int sw = screen != null ? screen.width : 880;
+        int sh = screen != null ? screen.height : 500;
+        return new int[]{(int) Math.round(sw * 0.03), (int) Math.round(sh * 0.08),
+                (int) Math.round(sw * 0.94), (int) Math.round(sh * 0.84)};
+    }
+
     /**
      * Retourne le rectangle exact [x, y, width, height] du panneau des filtres à gauche dans NativeMenuScreen.
      */

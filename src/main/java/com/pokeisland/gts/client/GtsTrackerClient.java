@@ -9,6 +9,7 @@ import com.pokeisland.gts.ui.GtsChartOverlay;
 import com.pokeisland.gts.ui.GtsLoreTooltipAppender;
 import com.pokeisland.gts.ui.PokeStonksGtsManagerScreen;
 import com.pokeisland.gts.ui.PokeStonksInGameHud;
+import com.pokeisland.gts.ui.PokeStonksTheme;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
@@ -66,10 +67,12 @@ public class GtsTrackerClient implements ClientModInitializer {
             repository.onScreenSessionReset();
             inspector.onScreenInit(screen);
 
-            int btnW = 96;
-            int btnH = 16;
-            int btnX = scaledWidth - btnW - 8;
-            int btnY = 6;
+            int[] winB = inspector.getWindowBounds(screen);
+            int btnW = 136;
+            int btnH = 14;
+            int hdrY = Math.max(2, winB[1] - 20);
+            int btnX = winB[0] + winB[2] - btnW - 4;
+            int btnY = hdrY + 2;
             ScreenMouseEvents.allowMouseClick(screen).register((scr, mouseX, mouseY, button) -> {
                 if (button == 0 && mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= btnY && mouseY <= btnY + btnH) {
                     client.setScreen(new PokeStonksGtsManagerScreen(scr));
@@ -80,17 +83,64 @@ public class GtsTrackerClient implements ClientModInitializer {
 
             // Hook de rendu déclenché après le dessin complet de l'écran GTS
             ScreenEvents.afterRender(screen).register((renderedScreen, drawContext, mouseX, mouseY, tickDelta) -> {
-                // Bouton rapide Alertes & Bilan GTS en haut à droite
-                boolean hovBtn = mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= btnY && mouseY <= btnY + btnH;
                 var bridge = PokeStonksInGameHud.getCanvasBridge();
                 Object uiCanvas = bridge.isValid() ? bridge.createCanvas(drawContext) : null;
-                PokeStonksInGameHud.drawGtsWindowPanel(drawContext, bridge, uiCanvas, btnX, btnY, btnW, btnH, 5.0f);
-                PokeStonksInGameHud.drawGtsPill(drawContext, bridge, uiCanvas, btnX + 2, btnY + 2, btnW - 4, btnH - 4, 4.0f,
-                        hovBtn ? 0xFF1F4D36 : PokeStonksInGameHud.COLOR_PILL_DARK, PokeStonksInGameHud.COLOR_GOLD);
+                PokeStonksTheme theme = PokeStonksTheme.current();
+                int[] wb = inspector.getWindowBounds(renderedScreen);
+                int fx = wb[0], fy = wb[1], fw = wb[2], fh = wb[3];
+
+                // Cadre thématique PokéStonks autour du GTS
+                PokeStonksInGameHud.drawRectBorder(drawContext, fx - 2, fy - 2, fw + 4, fh + 4, theme.accent);
+                PokeStonksInGameHud.drawRectBorder(drawContext, fx - 3, fy - 3, fw + 6, fh + 6, theme.pillBorder);
+
+                // Bandeau supérieur PokéStonks intégré au GTS
+                int topY = Math.max(2, fy - 20);
+                PokeStonksInGameHud.drawGtsWindowPanel(drawContext, bridge, uiCanvas, fx, topY, fw, 18, 6.0f);
+                PokeStonksInGameHud.drawGtsPill(drawContext, bridge, uiCanvas, fx + 3, topY + 2, fw - btnW - 10, 14, 4.0f,
+                        PokeStonksInGameHud.COLOR_PILL_DARK, theme.accent);
+
                 MinecraftClient mc = MinecraftClient.getInstance();
                 if (mc != null && mc.textRenderer != null) {
-                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, "★ Alertes GTS",
-                            btnX + 10, btnY + 5, 0.72f, PokeStonksInGameHud.COLOR_GOLD, true);
+                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, "✦ GTS POKÉSTONKS",
+                            fx + 9, topY + 5.5f, 0.72f, theme.accent, true);
+
+                    int flipCount = PokeStonksGtsAlertManager.getFlipOpportunities().size();
+                    int alertCount = PokeStonksGtsAlertManager.getAlerts().size();
+                    double netProfit = PokeStonksGtsAlertManager.getNetProfit();
+                    String statsLine = "Flips 30j: " + flipCount + "  ·  Alertes: " + alertCount
+                            + "  ·  Bilan: " + (netProfit >= 0 ? "+" : "") + PokeStonksGtsAlertManager.formatMoney(netProfit);
+                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, statsLine,
+                            fx + 108, topY + 6.0f, 0.64f,
+                            flipCount > 0 ? PokeStonksInGameHud.COLOR_GREEN : PokeStonksInGameHud.COLOR_SUBTEXT, true);
+                }
+
+                // Bouton intégré ★ Alertes & Achat-Revente
+                int bX = fx + fw - btnW - 4;
+                int bY = topY + 2;
+                boolean hovBtn = mouseX >= bX && mouseX <= bX + btnW && mouseY >= bY && mouseY <= bY + btnH;
+                PokeStonksInGameHud.drawGtsPill(drawContext, bridge, uiCanvas, bX, bY, btnW, btnH, 4.0f,
+                        hovBtn ? 0xFF1F4D36 : PokeStonksInGameHud.COLOR_PILL_DARK, PokeStonksInGameHud.COLOR_GOLD);
+                if (mc != null && mc.textRenderer != null) {
+                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, "★ Alertes & Achat-Revente",
+                            bX + 7, bY + 4.0f, 0.64f, PokeStonksInGameHud.COLOR_GOLD, true);
+                }
+
+                // Bandeau inférieur : meilleur Flip détecté en direct
+                int botY = Math.min(renderedScreen.height - 15, fy + fh + 3);
+                PokeStonksInGameHud.drawGtsWindowPanel(drawContext, bridge, uiCanvas, fx, botY, fw, 14, 5.0f);
+                if (mc != null && mc.textRenderer != null) {
+                    var flips = PokeStonksGtsAlertManager.getFlipOpportunities();
+                    String botTxt = flips.isEmpty()
+                            ? "✦ Parcourez le GTS pour scanner les opportunités d'achat-revente (comparaison 30 jours) · Survolez une carte pour la courbe détaillée"
+                            : ("★ Top Achat-Revente : " + flips.get(0).displayName()
+                            + " · Achat " + PokeStonksGtsAlertManager.formatMoney(flips.get(0).buyUnitPrice())
+                            + "/u → Moy 30j " + PokeStonksGtsAlertManager.formatMoney(flips.get(0).avg30dPrice())
+                            + "/u  (+" + PokeStonksGtsAlertManager.formatMoney(flips.get(0).totalProfit())
+                            + " / +" + Math.round(flips.get(0).roiPct()) + "%)");
+                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer,
+                            PokeStonksInGameHud.truncate(mc.textRenderer, botTxt, fw - 16),
+                            fx + 8, botY + 4.0f, 0.62f,
+                            flips.isEmpty() ? PokeStonksInGameHud.COLOR_SUBTEXT : PokeStonksInGameHud.COLOR_GREEN, true);
                 }
 
                 // 1. Extraction passive des offres actuellement affichées dans la grille centrale
