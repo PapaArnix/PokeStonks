@@ -695,28 +695,53 @@ public class PokeStonksCustomGtsScreen extends Screen {
             context.fill(x, avgY, Math.min(px0 + pw, x + 3), avgY + 1, 0xAAFFE74B);
         }
 
-        int n = points.size();
-        float[] px = new float[n];
-        float[] py = new float[n];
-        for (int i = 0; i < n; i++) {
-            float xr = (n == 1) ? 0.5f : (float) i / (float) (n - 1);
-            double yr = Math.max(0.0, Math.min(1.0, (points.get(i).unitPrice - minV) / range));
+        // Regroupe les points bruts en <= 12 paliers moyennés pour obtenir une vraie courbe lisse et arrondie
+        int rawCount = points.size();
+        int bucketCount = Math.min(12, rawCount);
+        double[] bVals = new double[bucketCount];
+        for (int b = 0; b < bucketCount; b++) {
+            int start = (int) Math.floor((double) b * rawCount / bucketCount);
+            int end = Math.max(start + 1, (int) Math.floor((double) (b + 1) * rawCount / bucketCount));
+            double sum = 0.0;
+            for (int j = start; j < end; j++) {
+                sum += points.get(j).unitPrice;
+            }
+            bVals[b] = sum / (end - start);
+        }
+
+        double bMin = bVals[0];
+        double bMax = bVals[0];
+        for (double v : bVals) {
+            if (v < bMin) bMin = v;
+            if (v > bMax) bMax = v;
+        }
+        double bRange = bMax - bMin;
+        if (bRange < 0.0001) {
+            bRange = Math.max(1.0, bMax * 0.2);
+            bMin = Math.max(0.0, bMax - bRange / 2.0);
+        }
+
+        float[] px = new float[bucketCount];
+        float[] py = new float[bucketCount];
+        for (int i = 0; i < bucketCount; i++) {
+            float xr = (bucketCount == 1) ? 0.5f : (float) i / (float) (bucketCount - 1);
+            double yr = Math.max(0.0, Math.min(1.0, (bVals[i] - bMin) / bRange));
             px[i] = px0 + xr * pw;
             py[i] = py0 + ph - (float) (yr * ph);
         }
 
         // Courbe arrondie (Spline Catmull-Rom) + aire dégradée pour une lecture fluide
-        if (n >= 2) {
-            int stepsPerSeg = 10;
-            int totalPts = (n - 1) * stepsPerSeg + 1;
+        if (bucketCount >= 2) {
+            int stepsPerSeg = 12;
+            int totalPts = (bucketCount - 1) * stepsPerSeg + 1;
             float[] sx = new float[totalPts];
             float[] sy = new float[totalPts];
             int k = 0;
-            for (int i = 0; i < n - 1; i++) {
+            for (int i = 0; i < bucketCount - 1; i++) {
                 float x0 = px[Math.max(0, i - 1)], y0 = py[Math.max(0, i - 1)];
                 float x1 = px[i], y1 = py[i];
                 float x2 = px[i + 1], y2 = py[i + 1];
-                float x3 = px[Math.min(n - 1, i + 2)], y3 = py[Math.min(n - 1, i + 2)];
+                float x3 = px[Math.min(bucketCount - 1, i + 2)], y3 = py[Math.min(bucketCount - 1, i + 2)];
                 for (int s = 0; s < stepsPerSeg; s++) {
                     float t = (float) s / stepsPerSeg;
                     sx[k] = catmullRom(x0, x1, x2, x3, t);
@@ -724,8 +749,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
                     k++;
                 }
             }
-            sx[k] = px[n - 1];
-            sy[k] = py[n - 1];
+            sx[k] = px[bucketCount - 1];
+            sy[k] = py[bucketCount - 1];
 
             int baseBottom = py0 + ph;
             for (int x = px0; x <= px0 + pw; x++) {
@@ -744,11 +769,11 @@ public class PokeStonksCustomGtsScreen extends Screen {
             }
             context.draw();
         }
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < bucketCount; i++) {
             int cx = Math.round(px[i]);
             int cy = Math.round(py[i]);
             context.fill(cx - 1, cy - 1, cx + 2, cy + 2,
-                    points.get(i).unitPrice <= stats.average30d() ? COLOR_GREEN : COLOR_RED_URGENT);
+                    bVals[i] <= stats.average30d() ? COLOR_GREEN : COLOR_RED_URGENT);
         }
     }
 

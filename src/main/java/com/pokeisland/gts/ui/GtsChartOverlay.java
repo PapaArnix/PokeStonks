@@ -348,32 +348,52 @@ public class GtsChartOverlay {
         int avgY = plotY + plotH - (int) Math.round(avgNorm * plotH);
         drawDashedHorizontalLine(context, plotX, plotX + plotW, avgY, 4, 2, 0xAAFFE74B);
 
-        int n = points.size();
-        float[] px = new float[n];
-        float[] py = new float[n];
+        int rawCount = points.size();
+        int bucketCount = Math.min(12, rawCount);
+        double[] bVals = new double[bucketCount];
+        for (int b = 0; b < bucketCount; b++) {
+            int start = (int) Math.floor((double) b * rawCount / bucketCount);
+            int end = Math.max(start + 1, (int) Math.floor((double) (b + 1) * rawCount / bucketCount));
+            double sum = 0.0;
+            for (int j = start; j < end; j++) {
+                sum += points.get(j).unitPrice;
+            }
+            bVals[b] = sum / (end - start);
+        }
 
-        for (int i = 0; i < n; i++) {
-            PricePoint pt = points.get(i);
-            float xRatio = (n == 1) ? 0.5f : (float) i / (float) (n - 1);
-            double yRatio = (pt.unitPrice - minVal) / range;
-            yRatio = Math.max(0.0, Math.min(1.0, yRatio));
+        double bMin = bVals[0];
+        double bMax = bVals[0];
+        for (double v : bVals) {
+            if (v < bMin) bMin = v;
+            if (v > bMax) bMax = v;
+        }
+        double bRange = bMax - bMin;
+        if (bRange < 0.0001) {
+            bRange = Math.max(1.0, bMax * 0.20);
+            bMin = Math.max(0.0, bMax - bRange / 2.0);
+        }
 
+        float[] px = new float[bucketCount];
+        float[] py = new float[bucketCount];
+        for (int i = 0; i < bucketCount; i++) {
+            float xRatio = (bucketCount == 1) ? 0.5f : (float) i / (float) (bucketCount - 1);
+            double yRatio = Math.max(0.0, Math.min(1.0, (bVals[i] - bMin) / bRange));
             px[i] = plotX + xRatio * plotW;
             py[i] = plotY + plotH - (float) (yRatio * plotH);
         }
 
         // Courbe arrondie (Spline Catmull-Rom) + aire dorée translucide sous la courbe
-        if (n >= 2) {
-            int stepsPerSeg = 10;
-            int totalPts = (n - 1) * stepsPerSeg + 1;
+        if (bucketCount >= 2) {
+            int stepsPerSeg = 12;
+            int totalPts = (bucketCount - 1) * stepsPerSeg + 1;
             float[] sx = new float[totalPts];
             float[] sy = new float[totalPts];
             int k = 0;
-            for (int i = 0; i < n - 1; i++) {
+            for (int i = 0; i < bucketCount - 1; i++) {
                 float x0 = px[Math.max(0, i - 1)], y0 = py[Math.max(0, i - 1)];
                 float x1 = px[i], y1 = py[i];
                 float x2 = px[i + 1], y2 = py[i + 1];
-                float x3 = px[Math.min(n - 1, i + 2)], y3 = py[Math.min(n - 1, i + 2)];
+                float x3 = px[Math.min(bucketCount - 1, i + 2)], y3 = py[Math.min(bucketCount - 1, i + 2)];
                 for (int s = 0; s < stepsPerSeg; s++) {
                     float t = (float) s / stepsPerSeg;
                     sx[k] = catmullRom(x0, x1, x2, x3, t);
@@ -381,8 +401,8 @@ public class GtsChartOverlay {
                     k++;
                 }
             }
-            sx[k] = px[n - 1];
-            sy[k] = py[n - 1];
+            sx[k] = px[bucketCount - 1];
+            sy[k] = py[bucketCount - 1];
 
             int baseBottom = plotY + plotH;
             for (int x = plotX; x <= plotX + plotW; x++) {
@@ -409,10 +429,10 @@ public class GtsChartOverlay {
         }
 
         // 3. Points colorés selon l'écart à la moyenne (vert <= moy, rouge > moy)
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < bucketCount; i++) {
             int cx = Math.round(px[i]);
             int cy = Math.round(py[i]);
-            int ptColor = points.get(i).unitPrice <= stats.average30d() ? COLOR_GOOD_DEAL : COLOR_OVERPRICED;
+            int ptColor = bVals[i] <= stats.average30d() ? COLOR_GOOD_DEAL : COLOR_OVERPRICED;
             context.fill(cx - 1, cy - 1, cx + 2, cy + 2, ptColor);
         }
     }
