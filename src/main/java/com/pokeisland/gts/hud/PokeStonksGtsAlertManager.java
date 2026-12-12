@@ -374,6 +374,25 @@ public final class PokeStonksGtsAlertManager {
         return getTotalEarned() - getTotalSpent();
     }
 
+    public record TopProfitItem(String label, double netAmount, int count) {}
+
+    public static synchronized List<TopProfitItem> getTopProfitableItems(int limit) {
+        ensureTxLoaded();
+        Map<String, double[]> agg = new HashMap<>(); // [0]=net, [1]=count
+        for (GtsTransaction tx : TRANSACTIONS) {
+            String key = tx.label() == null || tx.label().isBlank() ? "Offre GTS" : tx.label().trim();
+            double[] arr = agg.computeIfAbsent(key, k -> new double[2]);
+            arr[0] += tx.sale() ? tx.amount() : -tx.amount();
+            arr[1] += 1;
+        }
+        List<TopProfitItem> list = new ArrayList<>();
+        for (Map.Entry<String, double[]> e : agg.entrySet()) {
+            list.add(new TopProfitItem(e.getKey(), e.getValue()[0], (int) e.getValue()[1]));
+        }
+        list.sort(Comparator.comparingDouble(TopProfitItem::netAmount).reversed());
+        return list.size() > limit ? List.copyOf(list.subList(0, limit)) : List.copyOf(list);
+    }
+
     public static String formatMoney(double amount) {
         if (Math.abs(amount) >= 1_000_000) {
             return String.format(Locale.FRANCE, "%.2fM $", amount / 1_000_000.0);

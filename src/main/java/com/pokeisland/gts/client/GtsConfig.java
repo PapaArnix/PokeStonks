@@ -89,6 +89,7 @@ public class GtsConfig {
     public boolean partySelectorHorizontal = false;
     public boolean customPcHud = true;
     public boolean customGtsGui = true;
+    public java.util.Set<String> gtsFavorites = new java.util.LinkedHashSet<>();
     public java.util.Set<Integer> lockedPcBoxes = new java.util.LinkedHashSet<>();
     public java.util.Map<Integer, String> pcBoxRules = new java.util.LinkedHashMap<>();
     public HudLayout battleAllyLayout = new HudLayout(false, 0.0f, 0.02f, 1.0f);
@@ -197,6 +198,7 @@ public class GtsConfig {
         if (themeId == null || themeId.isBlank()) themeId = "GTS_BLUE";
         if (lockedPcBoxes == null) lockedPcBoxes = new java.util.LinkedHashSet<>();
         if (pcBoxRules == null) pcBoxRules = new java.util.LinkedHashMap<>();
+        if (gtsFavorites == null) gtsFavorites = new java.util.LinkedHashSet<>();
         if (pvVaultNames == null) pvVaultNames = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             if (i >= pvVaultNames.size()) {

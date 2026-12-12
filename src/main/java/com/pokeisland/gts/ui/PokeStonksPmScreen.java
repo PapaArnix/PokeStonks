@@ -35,12 +35,22 @@ public class PokeStonksPmScreen extends Screen {
     private int msgScroll = 0;
 
     public PokeStonksPmScreen(Screen parent) {
+        this(parent, null);
+    }
+
+    public PokeStonksPmScreen(Screen parent, String initialPeer) {
         super(Text.literal("PokéStonks - Messagerie"));
         this.parent = parent;
-        List<PmConversation> list = PokeStonksPmManager.getConversationsSorted();
-        if (!list.isEmpty()) {
-            this.selectedPeer = list.get(0).peerName;
+        if (initialPeer != null && !initialPeer.isBlank()) {
+            PokeStonksPmManager.getOrCreateConversation(initialPeer.trim());
+            this.selectedPeer = initialPeer.trim();
             PokeStonksPmManager.markRead(this.selectedPeer);
+        } else {
+            List<PmConversation> list = PokeStonksPmManager.getConversationsSorted();
+            if (!list.isEmpty()) {
+                this.selectedPeer = list.get(0).peerName;
+                PokeStonksPmManager.markRead(this.selectedPeer);
+            }
         }
     }
 
