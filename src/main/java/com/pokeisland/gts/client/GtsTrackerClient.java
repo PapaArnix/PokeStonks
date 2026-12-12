@@ -7,6 +7,7 @@ import com.pokeisland.gts.hud.PokeStonksGtsAlertManager;
 import com.pokeisland.gts.inspector.GtsScreenInspector;
 import com.pokeisland.gts.ui.GtsChartOverlay;
 import com.pokeisland.gts.ui.GtsLoreTooltipAppender;
+import com.pokeisland.gts.ui.PokeStonksCustomGtsScreen;
 import com.pokeisland.gts.ui.PokeStonksGtsManagerScreen;
 import com.pokeisland.gts.ui.PokeStonksGtsThemePatcher;
 import com.pokeisland.gts.ui.PokeStonksInGameHud;
@@ -67,6 +68,14 @@ public class GtsTrackerClient implements ClientModInitializer {
             // Réinitialise la session de déduplication pour ce rafraîchissement d'écran GTS
             repository.onScreenSessionReset();
             inspector.onScreenInit(screen);
+
+            if (GtsConfig.get().customGtsGui
+                    && "fr.pokeisland.hud.screen.NativeMenuScreen".equals(screen.getClass().getName())) {
+                PokeStonksCustomGtsScreen.suppressNativeCloseAction(screen);
+                client.setScreen(new PokeStonksCustomGtsScreen(repository));
+                return;
+            }
+
             PokeStonksGtsThemePatcher.applyTheme(PokeStonksTheme.current());
 
             int[] winB = inspector.getWindowBounds(screen);
@@ -77,7 +86,10 @@ public class GtsTrackerClient implements ClientModInitializer {
             int btnY = hdrY + 2;
             ScreenMouseEvents.allowMouseClick(screen).register((scr, mouseX, mouseY, button) -> {
                 if (button == 0 && mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= btnY && mouseY <= btnY + btnH) {
-                    client.setScreen(new PokeStonksGtsManagerScreen(scr));
+                    GtsConfig.get().customGtsGui = true;
+                    GtsConfig.save();
+                    PokeStonksCustomGtsScreen.suppressNativeCloseAction(scr);
+                    client.setScreen(new PokeStonksCustomGtsScreen(repository));
                     return false;
                 }
                 return true;
@@ -123,8 +135,8 @@ public class GtsTrackerClient implements ClientModInitializer {
                 PokeStonksInGameHud.drawGtsPill(drawContext, bridge, uiCanvas, bX, bY, btnW, btnH, 4.0f,
                         hovBtn ? 0xFF1F4D36 : PokeStonksInGameHud.COLOR_PILL_DARK, PokeStonksInGameHud.COLOR_GOLD);
                 if (mc != null && mc.textRenderer != null) {
-                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, "★ Alertes & Achat-Revente",
-                            bX + 7, bY + 4.0f, 0.64f, PokeStonksInGameHud.COLOR_GOLD, true);
+                    PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, "✦ Ouvrir GTS PokéStonks",
+                            bX + 10, bY + 4.0f, 0.64f, PokeStonksInGameHud.COLOR_GOLD, true);
                 }
 
                 // Bandeau inférieur : meilleur Flip détecté en direct

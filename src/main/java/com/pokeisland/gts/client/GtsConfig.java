@@ -88,6 +88,7 @@ public class GtsConfig {
     public HudLayout updateAlertLayout = new HudLayout(true, 0.5f, 0.04f, 1.0f);
     public boolean partySelectorHorizontal = false;
     public boolean customPcHud = true;
+    public boolean customGtsGui = true;
     public java.util.Set<Integer> lockedPcBoxes = new java.util.LinkedHashSet<>();
     public java.util.Map<Integer, String> pcBoxRules = new java.util.LinkedHashMap<>();
     public HudLayout battleAllyLayout = new HudLayout(false, 0.0f, 0.02f, 1.0f);

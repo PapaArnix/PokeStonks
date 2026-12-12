@@ -1,0 +1,1042 @@
+package com.pokeisland.gts.ui;
+
+import com.pokeisland.gts.client.GtsConfig;
+import com.pokeisland.gts.data.GtsListing;
+import com.pokeisland.gts.data.NormalizedKey;
+import com.pokeisland.gts.data.PriceHistoryRepository;
+import com.pokeisland.gts.data.PriceHistoryRepository.PricePoint;
+import com.pokeisland.gts.data.PriceHistoryRepository.PriceStats;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsFlipOpportunity;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsPriceAlert;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsTransaction;
+import com.pokeisland.gts.hud.PokeStonksPlayerTracker;
+import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.resource.language.I18n;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+import static com.pokeisland.gts.ui.PokeStonksInGameHud.*;
+
+/**
+ * Interface GTS 100 % refaite dans l'esprit PokéStonks :
+ * - Onglets : Marché, ★ Achat-Revente (30j), Alertes & Bilan, Mes Ventes & Expirées
+ * - Recherche, filtres (Tout / Pokémon / Objets), tris (Moins cher, Plus cher, Rentabilité 30j, Nom)
+ * - Courbe 30j haute lisibilité intégrée à droite + estimation Revente + Achat en 1 clic
+ */
+public class PokeStonksCustomGtsScreen extends Screen {
+
+    private record FullOffer(
+            GtsListing listing,
+            String seller,
+            String timeLeft,
+            boolean isPokemon,
+            ItemStack icon,
+            GtsFlipOpportunity flip,
+            boolean alertMatch
+    ) {}
+
+    private record MyOffer(String id, String name, double price, int qty, ItemStack icon, boolean expired) {}
+
+    private static final String[] SORT_LABELS = {"Moins cher", "Plus cher", "Rentabilité 30j", "Nom"};
+    private static final String[] TYPE_LABELS = {"Tout", "Pokémon", "Objets"};
+
+    private final PriceHistoryRepository repository;
+    private int activeTab = 0; // 0=Marché, 1=Achat-Revente, 2=Alertes & Bilan, 3=Mes Ventes
+    private int typeFilter = 0; // 0=Tout, 1=Pokémon, 2=Objets
+    private int sortMode = 0; // 0=Moins cher, 1=Plus cher, 2=Rentabilité 30j, 3=Nom
+
+    private String searchDraft = "";
+    private boolean searchFocused = true;
+    private int listScroll = 0;
+    private int alertScroll = 0;
+    private int txScroll = 0;
+
+    private String alertQueryDraft = "";
+    private String alertPriceDraft = "";
+    private boolean alertUnitMode = true;
+    private int alertActiveField = 0;
+
+    private String selectedUid = null;
+    private boolean confirmBuy = false;
+    private long lastDataVersion = -1L;
+
+    private final List<FullOffer> marketOffers = new ArrayList<>();
+    private final List<MyOffer> myActiveSales = new ArrayList<>();
+    private final List<MyOffer> myExpiredSales = new ArrayList<>();
+    private final Map<String, ItemStack> iconCache = new HashMap<>();
+
+    // Réflexion MenuDataStore
+    private static boolean mdsInit = false;
+    private static Object mdsInstance;
+    private static Method mdsVersionM;
+    private static Method mdsFindM;
+    private static Method optIsPresentM;
+    private static Method optGetM;
+
+    public PokeStonksCustomGtsScreen(PriceHistoryRepository repository) {
+        super(Text.literal("PokéStonks - GTS"));
+        this.repository = repository;
+        ensureMdsReflection();
+        refreshFromDataStore(true);
+    }
+
+    /**
+     * Marque un NativeMenuScreen GTS comme déjà fermé pour éviter qu'il envoie
+     * /gts gui fermer lorsqu'on bascule vers PokeStonksCustomGtsScreen.
+     */
+    public static void suppressNativeCloseAction(Screen nativeScreen) {
+        if (nativeScreen == null) return;
+        try {
+            Field closedF = nativeScreen.getClass().getDeclaredField("closed");
+            closedF.setAccessible(true);
+            closedF.setBoolean(nativeScreen, true);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        refreshFromDataStore(false);
+    }
+
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        context.fill(0, 0, this.width, this.height, 0x88030A18);
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        refreshFromDataStore(false);
+        this.renderBackground(context, mouseX, mouseY, delta);
+
+        int winW = Math.min(this.width - 12, 474);
+        int winH = Math.min(this.height - 12, 286);
+        int wx = (this.width - winW) / 2;
+        int wy = (this.height - winH) / 2;
+
+        HudCanvasBridge bridge = getCanvasBridge();
+        Object uiCanvas = bridge.isValid() ? bridge.createCanvas(context) : null;
+        PokeStonksTheme theme = PokeStonksTheme.current();
+
+        drawGtsWindowPanel(context, bridge, uiCanvas, wx, wy, winW, winH, 9.0f);
+
+        // =====================================================================
+        // Barre supérieure + Onglets + Solde + GTS Classique + Fermer
+        // =====================================================================
+        drawGtsPill(context, bridge, uiCanvas, wx + 6, wy + 6, winW - 12, 20, 5.0f, COLOR_PILL_DARK, theme.accent);
+        drawScaledText(context, this.textRenderer, "✦ GTS POKÉSTONKS", wx + 12, wy + 12, 0.78f, theme.accent, true);
+
+        String[] tabNames = {"Marché", "★ Achat-Revente", "Alertes & Bilan", "Mes Ventes"};
+        int tx = wx + 104;
+        for (int t = 0; t < tabNames.length; t++) {
+            int tw = t == 1 ? 76 : (t == 2 ? 70 : (t == 3 ? 56 : 44));
+            boolean act = activeTab == t;
+            int bCol = act ? (t == 1 ? COLOR_GREEN : theme.accent) : COLOR_PILL_BORDER;
+            drawGtsPill(context, bridge, uiCanvas, tx, wy + 8, tw, 15, 4.0f,
+                    act ? 0xFF1A4272 : COLOR_PILL_BG, bCol);
+            int lw = Math.round(this.textRenderer.getWidth(tabNames[t]) * 0.62f);
+            drawScaledText(context, this.textRenderer, tabNames[t], tx + Math.max(3, (tw - lw) / 2), wy + 12.5f, 0.62f,
+                    act ? bCol : COLOR_SUBTEXT, true);
+            tx += tw + 4;
+        }
+
+        // Bouton GTS Classique + Fermer
+        int clsW = 60;
+        int clsX = wx + winW - 24 - clsW - 4;
+        drawMiniBtn(context, bridge, uiCanvas, clsX, wy + 8, clsW, 15, "GTS Classique", mouseX, mouseY, COLOR_SUBTEXT);
+
+        int closeX = wx + winW - 22;
+        int closeY = wy + 8;
+        boolean hovClose = mouseX >= closeX && mouseX < closeX + 14 && mouseY >= closeY && mouseY < closeY + 15;
+        context.fill(closeX, closeY, closeX + 14, closeY + 15, hovClose ? 0xFF8C232E : 0xFF631820);
+        drawRectBorder(context, closeX, closeY, 14, 15, COLOR_RED_URGENT);
+        drawScaledText(context, this.textRenderer, "✕", closeX + 4, closeY + 4.5f, 0.72f, COLOR_WHITE, true);
+
+        int bodyY = wy + 30;
+        int footerY = wy + winH - 15;
+        int bodyH = footerY - bodyY - 3;
+
+        if (activeTab == 0 || activeTab == 1) {
+            renderMarketOrFlips(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
+        } else if (activeTab == 2) {
+            renderAlertsAndProfit(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
+        } else {
+            renderMySalesTab(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
+        }
+
+        // Pied de page : Solde + info rapide
+        String solde = getMdsVar("gts_solde");
+        String soldeTxt = (!solde.isEmpty() && !"0".equals(solde)) ? ("Solde: " + solde + " $") : "";
+        int flipCount = PokeStonksGtsAlertManager.getFlipOpportunities().size();
+        String foot = (!soldeTxt.isEmpty() ? soldeTxt + "  ·  " : "")
+                + marketOffers.size() + " offres chargées  ·  "
+                + flipCount + " flips rentables (30j)";
+        drawScaledText(context, this.textRenderer, foot, wx + 10, footerY + 2, 0.62f, COLOR_SUBTEXT, true);
+    }
+
+    private void renderMarketOrFlips(DrawContext context, HudCanvasBridge bridge, Object uiCanvas, PokeStonksTheme theme,
+                                     int wx, int bodyY, int winW, int bodyH, int mouseX, int mouseY) {
+        // 1. Colonne Gauche : Recherche + Filtres + Tri
+        int leftW = 114;
+        int leftX = wx + 6;
+        drawGtsPill(context, bridge, uiCanvas, leftX, bodyY, leftW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+
+        int bx = leftX + 5;
+        int bw = leftW - 10;
+        drawGtsPill(context, bridge, uiCanvas, bx, bodyY + 6, bw, 15, 4.0f, COLOR_PILL_DARK,
+                searchFocused ? theme.accent : COLOR_PILL_BORDER);
+        String qVis = searchDraft.isEmpty() && !searchFocused ? "🔍 Rechercher..." : searchDraft;
+        if (searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) qVis += "_";
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qVis, bw - 12),
+                bx + 4, bodyY + 10, 0.64f, searchDraft.isEmpty() && !searchFocused ? COLOR_MUTED : COLOR_WHITE, true);
+
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 25, bw, 14, "Type: " + TYPE_LABELS[typeFilter], mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 42, bw, 14, "Tri: " + SORT_LABELS[sortMode], mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 59, bw, 14, "⟳ Charger + offres", mouseX, mouseY, false);
+        drawBtn(context, bridge, uiCanvas, bx, bodyY + 76, bw, 14, "✕ Effacer filtres", mouseX, mouseY, false);
+
+        // Résumé rapide en bas à gauche
+        int netY = bodyY + bodyH - 42;
+        drawGtsPill(context, bridge, uiCanvas, bx, netY, bw, 36, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
+        double net = PokeStonksGtsAlertManager.getNetProfit();
+        drawScaledText(context, this.textRenderer, "Bilan GTS Net:", bx + 5, netY + 5, 0.60f, COLOR_SUBTEXT, true);
+        drawScaledText(context, this.textRenderer, (net >= 0 ? "+" : "") + PokeStonksGtsAlertManager.formatMoney(net),
+                bx + 5, netY + 15, 0.72f, net >= 0 ? COLOR_GREEN : COLOR_RED_URGENT, true);
+        drawScaledText(context, this.textRenderer, "Alertes: " + PokeStonksGtsAlertManager.getAlerts().size(),
+                bx + 5, netY + 25, 0.58f, COLOR_GOLD, true);
+
+        // 2. Colonne Centrale : Liste des offres
+        int midX = leftX + leftW + 5;
+        int rightW = 136;
+        int midW = winW - 12 - leftW - rightW - 10;
+        drawGtsPill(context, bridge, uiCanvas, midX, bodyY, midW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+
+        List<FullOffer> filtered = getFilteredOffers();
+        int rowH = 26;
+        int maxRows = Math.max(1, (bodyH - 10) / (rowH + 2));
+        if (listScroll > Math.max(0, filtered.size() - maxRows)) {
+            listScroll = Math.max(0, filtered.size() - maxRows);
+        }
+
+        if (filtered.isEmpty()) {
+            String msg = activeTab == 1
+                    ? "Aucun flip >= +15% trouvé ici. Clique 'Charger + offres'."
+                    : (marketOffers.isEmpty() ? "Chargement des offres du GTS..." : "Aucune offre ne correspond.");
+            drawScaledText(context, this.textRenderer, msg, midX + 8, bodyY + 12, 0.64f, COLOR_MUTED, true);
+        } else {
+            int ry = bodyY + 5;
+            int rx = midX + 5;
+            int rw = midW - 10;
+            for (int i = listScroll; i < Math.min(filtered.size(), listScroll + maxRows); i++) {
+                FullOffer o = filtered.get(i);
+                GtsListing l = o.listing();
+                boolean sel = l.getListingUid().equals(selectedUid);
+                boolean hov = mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + rowH;
+                int border = sel ? COLOR_WHITE : (o.alertMatch() ? COLOR_GREEN
+                        : (o.flip() != null ? (o.flip().roiPct() >= 40.0 ? COLOR_GREEN : COLOR_GOLD) : COLOR_PILL_BORDER));
+                drawGtsPill(context, bridge, uiCanvas, rx, ry, rw, rowH, 4.5f,
+                        sel ? 0xFF1A4272 : (hov ? 0xFF153763 : COLOR_PILL_DARK), border);
+
+                // Icône item/Pokémon
+                if (o.icon() != null && !o.icon().isEmpty()) {
+                    context.drawItem(o.icon(), rx + 3, ry + 5);
+                }
+
+                // Nom + Quantité + Vendeur
+                String title = l.getDisplayName() + (l.getQuantity() > 1 ? " x" + l.getQuantity() : "");
+                String priceStr = PokeStonksGtsAlertManager.formatMoney(l.getTotalPrice());
+                int pw = Math.round(this.textRenderer.getWidth(priceStr) * 0.68f);
+                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, title, rw - 30 - pw),
+                        rx + 22, ry + 4, 0.68f, COLOR_WHITE, true);
+                drawScaledText(context, this.textRenderer, priceStr,
+                        rx + rw - 5 - pw, ry + 4, 0.68f, COLOR_GOLD, true);
+
+                // Ligne 2 : Vendeur + Badge Flip/Alerte
+                String sub = (o.seller().isEmpty() ? "" : o.seller() + " · ") + o.timeLeft();
+                String badge = o.alertMatch() ? "★ ALERTE"
+                        : (o.flip() != null ? ("+" + Math.round(o.flip().roiPct()) + "% (+" + PokeStonksGtsAlertManager.formatMoney(o.flip().totalProfit()) + ")") : "");
+                int bgw = badge.isEmpty() ? 0 : Math.round(this.textRenderer.getWidth(badge) * 0.60f);
+                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, sub, rw - 30 - bgw),
+                        rx + 22, ry + 15, 0.58f, COLOR_SUBTEXT, true);
+                if (!badge.isEmpty()) {
+                    drawScaledText(context, this.textRenderer, badge,
+                            rx + rw - 5 - bgw, ry + 15, 0.60f,
+                            (o.alertMatch() || (o.flip() != null && o.flip().roiPct() >= 40.0)) ? COLOR_GREEN : COLOR_GOLD, true);
+                }
+                ry += rowH + 2;
+            }
+        }
+
+        // 3. Colonne Droite : Courbe 30j + Stats + Acheter + Créer Alerte
+        int rightX = midX + midW + 5;
+        drawGtsPill(context, bridge, uiCanvas, rightX, bodyY, rightW, bodyH, 6.0f, COLOR_PILL_BG, theme.accent);
+
+        FullOffer selected = findSelectedOffer(filtered);
+        if (selected == null) {
+            drawScaledText(context, this.textRenderer, "Clique sur une offre", rightX + 12, bodyY + 14, 0.66f, COLOR_MUTED, true);
+            drawScaledText(context, this.textRenderer, "pour voir sa courbe 30j", rightX + 12, bodyY + 24, 0.66f, COLOR_MUTED, true);
+            drawScaledText(context, this.textRenderer, "et l'acheter en 1 clic.", rightX + 12, bodyY + 34, 0.66f, COLOR_MUTED, true);
+            return;
+        }
+
+        GtsListing l = selected.listing();
+        PriceStats stats = repository != null ? repository.getStats30Days(l.getKey()) : PriceStats.EMPTY;
+
+        // Zone graphe 30j haute lisibilité
+        int cx = rightX + 6;
+        int cy = bodyY + 6;
+        int cw = rightW - 12;
+        int ch = 66;
+        drawGtsPill(context, bridge, uiCanvas, cx, cy, cw, ch, 5.0f, 0xEE05101F, theme.pillBorder);
+        renderMiniChart(context, cx, cy, cw, ch, stats);
+
+        int iy = cy + ch + 5;
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, l.getDisplayName(), cw),
+                cx, iy, 0.70f, COLOR_WHITE, true);
+        drawScaledText(context, this.textRenderer,
+                PokeStonksGtsAlertManager.formatMoney(l.getUnitPrice()) + "/u · x" + l.getQuantity(),
+                cx, iy + 10, 0.62f, COLOR_GOLD, true);
+
+        double avg = (stats != null && stats.hasData()) ? stats.average30d() : l.getUnitPrice();
+        double min = (stats != null && stats.hasData()) ? stats.min30d() : l.getUnitPrice();
+        double max = (stats != null && stats.hasData()) ? stats.max30d() : l.getUnitPrice();
+        drawScaledText(context, this.textRenderer, "Moy 30j: " + PokeStonksGtsAlertManager.formatMoney(avg), cx, iy + 22, 0.60f, COLOR_WHITE, true);
+        drawScaledText(context, this.textRenderer, "Min: " + PokeStonksGtsAlertManager.formatMoney(min) + " · Max: " + PokeStonksGtsAlertManager.formatMoney(max),
+                cx, iy + 31, 0.54f, COLOR_SUBTEXT, true);
+
+        if (stats != null && stats.hasData() && l.getUnitPrice() > 0) {
+            double profit = (avg - l.getUnitPrice()) * l.getQuantity();
+            double roi = ((avg - l.getUnitPrice()) / l.getUnitPrice()) * 100.0;
+            String sign = profit >= 0 ? "+" : "";
+            drawScaledText(context, this.textRenderer,
+                    "Revente: " + sign + PokeStonksGtsAlertManager.formatMoney(profit) + " (" + sign + Math.round(roi) + "%)",
+                    cx, iy + 41, 0.58f, profit >= 0 ? COLOR_GREEN : COLOR_RED_URGENT, true);
+        }
+
+        // Boutons Acheter & Alerte
+        int buyY = bodyY + bodyH - 38;
+        drawBtn(context, bridge, uiCanvas, cx, buyY, cw, 16,
+                confirmBuy ? "⚠ Confirmer Achat !" : ("✓ Acheter " + PokeStonksGtsAlertManager.formatMoney(l.getTotalPrice())),
+                mouseX, mouseY, true);
+        drawBtn(context, bridge, uiCanvas, cx, buyY + 19, cw, 14,
+                "+ Créer Alerte Prix", mouseX, mouseY, false);
+    }
+
+    private void renderAlertsAndProfit(DrawContext context, HudCanvasBridge bridge, Object uiCanvas, PokeStonksTheme theme,
+                                       int wx, int bodyY, int winW, int bodyH, int mouseX, int mouseY) {
+        int leftW = 176;
+        int leftX = wx + 6;
+        int rightX = leftX + leftW + 6;
+        int rightW = winW - 18 - leftW;
+
+        // Colonne Gauche : Alertes Prix
+        drawGtsPill(context, bridge, uiCanvas, leftX, bodyY, leftW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+        drawScaledText(context, this.textRenderer, "Alertes Prix (Sniper)", leftX + 6, bodyY + 6, 0.72f, COLOR_GOLD, true);
+
+        int qx = leftX + 6;
+        int qw = leftW - 12;
+        drawGtsPill(context, bridge, uiCanvas, qx, bodyY + 18, qw, 15, 4.0f, COLOR_PILL_DARK,
+                alertActiveField == 0 ? theme.accent : COLOR_PILL_BORDER);
+        String qTxt = alertQueryDraft.isEmpty() ? "Mot-clé (ex: Master Ball)" : alertQueryDraft;
+        if (alertActiveField == 0 && (System.currentTimeMillis() / 500L) % 2L == 0L) qTxt += "_";
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, qTxt, qw - 8),
+                qx + 4, bodyY + 22, 0.64f, alertQueryDraft.isEmpty() ? COLOR_MUTED : COLOR_WHITE, true);
+
+        int pw = qw - 46;
+        drawGtsPill(context, bridge, uiCanvas, qx, bodyY + 36, pw, 15, 4.0f, COLOR_PILL_DARK,
+                alertActiveField == 1 ? theme.accent : COLOR_PILL_BORDER);
+        String pTxt = alertPriceDraft.isEmpty() ? "Prix max ($)" : alertPriceDraft + " $";
+        if (alertActiveField == 1 && (System.currentTimeMillis() / 500L) % 2L == 0L) pTxt += "_";
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, pTxt, pw - 8),
+                qx + 4, bodyY + 40, 0.64f, alertPriceDraft.isEmpty() ? COLOR_MUTED : COLOR_WHITE, true);
+
+        drawGtsPill(context, bridge, uiCanvas, qx + pw + 4, bodyY + 36, 42, 15, 4.0f, COLOR_PILL_DARK, COLOR_GOLD);
+        drawScaledText(context, this.textRenderer, alertUnitMode ? "Unité" : "Lot", qx + pw + 12, bodyY + 40, 0.62f, COLOR_GOLD, true);
+
+        drawBtn(context, bridge, uiCanvas, qx, bodyY + 54, qw, 15, "+ Ajouter l'alerte", mouseX, mouseY, false);
+
+        List<GtsPriceAlert> alerts = PokeStonksGtsAlertManager.getAlerts();
+        int listY = bodyY + 73;
+        int rowH = 20;
+        int maxRows = Math.max(1, (bodyY + bodyH - 6 - listY) / (rowH + 2));
+        int ry = listY;
+        for (int i = alertScroll; i < Math.min(alerts.size(), alertScroll + maxRows); i++) {
+            GtsPriceAlert a = alerts.get(i);
+            drawGtsPill(context, bridge, uiCanvas, qx, ry, qw, rowH, 4.0f, COLOR_PILL_DARK,
+                    a.enabled ? COLOR_GREEN : COLOR_PILL_BORDER);
+            drawScaledText(context, this.textRenderer, truncate(this.textRenderer, a.query, qw - 46),
+                    qx + 4, ry + 3, 0.66f, a.enabled ? COLOR_WHITE : COLOR_MUTED, true);
+            drawScaledText(context, this.textRenderer, "≤ " + PokeStonksGtsAlertManager.formatMoney(a.maxPrice) + (a.unitPriceMode ? "/u" : " lot"),
+                    qx + 4, ry + 11, 0.58f, a.enabled ? COLOR_GOLD : COLOR_MUTED, true);
+            drawGtsPill(context, bridge, uiCanvas, qx + qw - 36, ry + 3, 20, 14, 3.0f,
+                    a.enabled ? 0xFF165031 : 0xFF3A1A1E, a.enabled ? COLOR_GREEN : COLOR_RED_URGENT);
+            drawScaledText(context, this.textRenderer, a.enabled ? "ON" : "OFF", qx + qw - 33, ry + 7, 0.56f, COLOR_WHITE, true);
+            drawGtsPill(context, bridge, uiCanvas, qx + qw - 14, ry + 3, 12, 14, 3.0f, 0xFF5A1820, COLOR_RED_URGENT);
+            drawScaledText(context, this.textRenderer, "✕", qx + qw - 11, ry + 7, 0.58f, COLOR_WHITE, true);
+            ry += rowH + 2;
+        }
+
+        // Colonne Droite : Bilan + Historique Achats/Ventes
+        drawGtsPill(context, bridge, uiCanvas, rightX, bodyY, rightW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+        double earned = PokeStonksGtsAlertManager.getTotalEarned();
+        double spent = PokeStonksGtsAlertManager.getTotalSpent();
+        double net = earned - spent;
+
+        int sumY = bodyY + 6;
+        drawGtsPill(context, bridge, uiCanvas, rightX + 6, sumY, rightW - 12, 24, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
+        drawScaledText(context, this.textRenderer, "Gagné: +" + PokeStonksGtsAlertManager.formatMoney(earned),
+                rightX + 12, sumY + 4, 0.66f, COLOR_GREEN, true);
+        drawScaledText(context, this.textRenderer, "Dépensé: -" + PokeStonksGtsAlertManager.formatMoney(spent),
+                rightX + 12, sumY + 14, 0.66f, COLOR_RED_URGENT, true);
+        String netStr = "Net: " + (net >= 0 ? "+" : "") + PokeStonksGtsAlertManager.formatMoney(net);
+        int nw = Math.round(this.textRenderer.getWidth(netStr) * 0.70f);
+        drawScaledText(context, this.textRenderer, netStr, rightX + rightW - 14 - nw, sumY + 9, 0.70f,
+                net >= 0 ? COLOR_GREEN : COLOR_RED_URGENT, true);
+
+        int txHeaderY = sumY + 29;
+        drawScaledText(context, this.textRenderer, "Historique Achats / Ventes", rightX + 8, txHeaderY, 0.68f, COLOR_GOLD, true);
+        drawGtsPill(context, bridge, uiCanvas, rightX + rightW - 42, txHeaderY - 2, 36, 12, 3.0f, 0xFF4A1820, COLOR_RED_URGENT);
+        drawScaledText(context, this.textRenderer, "Vider", rightX + rightW - 34, txHeaderY + 1, 0.58f, COLOR_WHITE, true);
+
+        List<GtsTransaction> txs = PokeStonksGtsAlertManager.getTransactions();
+        int ty = txHeaderY + 13;
+        int maxTx = Math.max(1, (bodyY + bodyH - 6 - ty) / 17);
+        for (int i = txScroll; i < Math.min(txs.size(), txScroll + maxTx); i++) {
+            GtsTransaction txItem = txs.get(i);
+            drawGtsPill(context, bridge, uiCanvas, rightX + 6, ty, rightW - 12, 15, 3.5f,
+                    COLOR_PILL_DARK, txItem.sale() ? COLOR_GREEN : COLOR_RED_URGENT);
+            String amt = (txItem.sale() ? "+" : "-") + PokeStonksGtsAlertManager.formatMoney(txItem.amount());
+            int aw = Math.round(this.textRenderer.getWidth(amt) * 0.62f);
+            String left = "[" + txItem.timeLabel() + "] " + txItem.label();
+            drawScaledText(context, this.textRenderer, truncate(this.textRenderer, left, rightW - 28 - aw),
+                    rightX + 10, ty + 4.5f, 0.62f, COLOR_WHITE, true);
+            drawScaledText(context, this.textRenderer, amt, rightX + rightW - 12 - aw, ty + 4.5f, 0.62f,
+                    txItem.sale() ? COLOR_GREEN : COLOR_RED_URGENT, true);
+            ty += 17;
+        }
+    }
+
+    private void renderMySalesTab(DrawContext context, HudCanvasBridge bridge, Object uiCanvas, PokeStonksTheme theme,
+                                  int wx, int bodyY, int winW, int bodyH, int mouseX, int mouseY) {
+        int colW = (winW - 18) / 2;
+        int leftX = wx + 6;
+        int rightX = leftX + colW + 6;
+
+        drawGtsPill(context, bridge, uiCanvas, leftX, bodyY, colW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+        drawScaledText(context, this.textRenderer, "Mes ventes en cours (" + myActiveSales.size() + ")",
+                leftX + 8, bodyY + 6, 0.70f, COLOR_GOLD, true);
+        drawBtn(context, bridge, uiCanvas, leftX + colW - 86, bodyY + 4, 80, 14, "+ Vendre (GTS)", mouseX, mouseY, true);
+
+        int sy = bodyY + 24;
+        for (int i = 0; i < Math.min(8, myActiveSales.size()); i++) {
+            MyOffer m = myActiveSales.get(i);
+            drawGtsPill(context, bridge, uiCanvas, leftX + 6, sy, colW - 12, 22, 4.0f, COLOR_PILL_DARK, COLOR_PILL_BORDER);
+            drawScaledText(context, this.textRenderer, truncate(this.textRenderer, m.name() + " · " + PokeStonksGtsAlertManager.formatMoney(m.price()), colW - 64),
+                    leftX + 10, sy + 7, 0.64f, COLOR_WHITE, true);
+            drawGtsPill(context, bridge, uiCanvas, leftX + colW - 50, sy + 4, 40, 14, 3.0f, 0xFF5A1820, COLOR_RED_URGENT);
+            drawScaledText(context, this.textRenderer, "Retirer", leftX + colW - 44, sy + 8, 0.58f, COLOR_WHITE, true);
+            sy += 24;
+        }
+
+        drawGtsPill(context, bridge, uiCanvas, rightX, bodyY, colW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+        drawScaledText(context, this.textRenderer, "Offres expirées (" + myExpiredSales.size() + ")",
+                rightX + 8, bodyY + 6, 0.70f, COLOR_GOLD, true);
+        drawBtn(context, bridge, uiCanvas, rightX + colW - 86, bodyY + 4, 80, 14, "Tout récupérer", mouseX, mouseY, false);
+
+        int ey = bodyY + 24;
+        for (int i = 0; i < Math.min(8, myExpiredSales.size()); i++) {
+            MyOffer m = myExpiredSales.get(i);
+            drawGtsPill(context, bridge, uiCanvas, rightX + 6, ey, colW - 12, 22, 4.0f, COLOR_PILL_DARK, COLOR_GOLD);
+            drawScaledText(context, this.textRenderer, truncate(this.textRenderer, m.name(), colW - 68),
+                    rightX + 10, ey + 7, 0.64f, COLOR_WHITE, true);
+            drawGtsPill(context, bridge, uiCanvas, rightX + colW - 56, ey + 4, 46, 14, 3.0f, 0xFF165031, COLOR_GREEN);
+            drawScaledText(context, this.textRenderer, "Récupérer", rightX + colW - 52, ey + 8, 0.56f, COLOR_WHITE, true);
+            ey += 24;
+        }
+    }
+
+    private void renderMiniChart(DrawContext context, int chartX, int chartY, int chartW, int chartH, PriceStats stats) {
+        if (stats == null || !stats.hasData()) {
+            drawScaledText(context, this.textRenderer, "1er relevé enregistré", chartX + 16, chartY + chartH / 2 - 4, 0.62f, COLOR_MUTED, true);
+            return;
+        }
+        List<PricePoint> points = stats.points();
+        int px0 = chartX + 5;
+        int py0 = chartY + 11;
+        int pw = Math.max(10, chartW - 10);
+        int ph = Math.max(10, chartH - 22);
+
+        double minV = stats.min30d();
+        double maxV = stats.max30d();
+        double range = maxV - minV;
+        if (range < 0.0001) {
+            range = Math.max(1.0, maxV * 0.2);
+            minV = Math.max(0.0, maxV - range / 2.0);
+        }
+
+        drawScaledText(context, this.textRenderer, "Max " + PokeStonksGtsAlertManager.formatMoney(maxV), chartX + 4, chartY + 2, 0.52f, COLOR_RED_URGENT, true);
+        drawScaledText(context, this.textRenderer, points.size() + " relevés", chartX + 4, chartY + chartH - 8, 0.52f, COLOR_SUBTEXT, true);
+
+        double avgNorm = Math.max(0.0, Math.min(1.0, (stats.average30d() - minV) / range));
+        int avgY = py0 + ph - (int) Math.round(avgNorm * ph);
+        for (int x = px0; x < px0 + pw; x += 5) {
+            context.fill(x, avgY, Math.min(px0 + pw, x + 3), avgY + 1, 0xAAFFE74B);
+        }
+
+        int n = points.size();
+        float[] px = new float[n];
+        float[] py = new float[n];
+        for (int i = 0; i < n; i++) {
+            float xr = (n == 1) ? 0.5f : (float) i / (float) (n - 1);
+            double yr = Math.max(0.0, Math.min(1.0, (points.get(i).unitPrice - minV) / range));
+            px[i] = px0 + xr * pw;
+            py[i] = py0 + ph - (float) (yr * ph);
+        }
+
+        if (n >= 2) {
+            Matrix4f mat = context.getMatrices().peek().getPositionMatrix();
+            VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.2));
+            for (int i = 0; i < n; i++) {
+                vc.vertex(mat, px[i], py[i], 0.0f).color(255, 209, 26, 255);
+            }
+            context.draw();
+        }
+        for (int i = 0; i < n; i++) {
+            int cx = Math.round(px[i]);
+            int cy = Math.round(py[i]);
+            context.fill(cx - 1, cy - 1, cx + 2, cy + 2,
+                    points.get(i).unitPrice <= stats.average30d() ? COLOR_GREEN : COLOR_RED_URGENT);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+
+        int winW = Math.min(this.width - 12, 474);
+        int winH = Math.min(this.height - 12, 286);
+        int wx = (this.width - winW) / 2;
+        int wy = (this.height - winH) / 2;
+
+        // Fermer
+        int closeX = wx + winW - 22;
+        if (mouseX >= closeX && mouseX < closeX + 14 && mouseY >= wy + 8 && mouseY < wy + 23) {
+            this.close();
+            return true;
+        }
+
+        // GTS Classique
+        int clsW = 60;
+        int clsX = wx + winW - 24 - clsW - 4;
+        if (mouseX >= clsX && mouseX < clsX + clsW && mouseY >= wy + 8 && mouseY < wy + 23) {
+            GtsConfig.get().customGtsGui = false;
+            GtsConfig.save();
+            this.close();
+            sendCmd("gts");
+            return true;
+        }
+
+        // Onglets
+        int[] tabWidths = {44, 76, 70, 56};
+        int tx = wx + 104;
+        if (mouseY >= wy + 8 && mouseY < wy + 23) {
+            for (int t = 0; t < tabWidths.length; t++) {
+                if (mouseX >= tx && mouseX < tx + tabWidths[t]) {
+                    activeTab = t;
+                    if (t == 3) {
+                        sendCmd("gts gui onglet ventes");
+                    }
+                    return true;
+                }
+                tx += tabWidths[t] + 4;
+            }
+        }
+
+        int bodyY = wy + 30;
+        int footerY = wy + winH - 15;
+        int bodyH = footerY - bodyY - 3;
+
+        if (activeTab == 0 || activeTab == 1) {
+            int leftW = 114;
+            int leftX = wx + 6;
+            int bx = leftX + 5;
+            int bw = leftW - 10;
+            if (mouseX >= bx && mouseX < bx + bw) {
+                if (mouseY >= bodyY + 6 && mouseY < bodyY + 21) {
+                    searchFocused = true;
+                    return true;
+                }
+                if (mouseY >= bodyY + 25 && mouseY < bodyY + 39) {
+                    typeFilter = (typeFilter + 1) % TYPE_LABELS.length;
+                    listScroll = 0;
+                    return true;
+                }
+                if (mouseY >= bodyY + 42 && mouseY < bodyY + 56) {
+                    sortMode = (sortMode + 1) % SORT_LABELS.length;
+                    listScroll = 0;
+                    return true;
+                }
+                if (mouseY >= bodyY + 59 && mouseY < bodyY + 73) {
+                    sendCmd("gts gui plus");
+                    return true;
+                }
+                if (mouseY >= bodyY + 76 && mouseY < bodyY + 90) {
+                    searchDraft = "";
+                    typeFilter = 0;
+                    sortMode = 0;
+                    listScroll = 0;
+                    sendCmd("gts gui effacer");
+                    return true;
+                }
+            }
+            searchFocused = false;
+
+            int midX = leftX + leftW + 5;
+            int rightW = 136;
+            int midW = winW - 12 - leftW - rightW - 10;
+            List<FullOffer> filtered = getFilteredOffers();
+            int rowH = 26;
+            int maxRows = Math.max(1, (bodyH - 10) / (rowH + 2));
+            int ry = bodyY + 5;
+            int rx = midX + 5;
+            int rw = midW - 10;
+            if (mouseX >= rx && mouseX < rx + rw) {
+                for (int i = listScroll; i < Math.min(filtered.size(), listScroll + maxRows); i++) {
+                    if (mouseY >= ry && mouseY < ry + rowH) {
+                        selectedUid = filtered.get(i).listing().getListingUid();
+                        confirmBuy = false;
+                        return true;
+                    }
+                    ry += rowH + 2;
+                }
+            }
+
+            // Colonne droite : Acheter / Créer Alerte
+            int rightX = midX + midW + 5;
+            FullOffer sel = findSelectedOffer(filtered);
+            if (sel != null) {
+                int cx = rightX + 6;
+                int cw = rightW - 12;
+                int buyY = bodyY + bodyH - 38;
+                if (mouseX >= cx && mouseX < cx + cw) {
+                    if (mouseY >= buyY && mouseY < buyY + 16) {
+                        if (!confirmBuy) {
+                            confirmBuy = true;
+                        } else {
+                            sendCmd("gts gui acheter " + sel.listing().getListingUid());
+                            confirmBuy = false;
+                        }
+                        return true;
+                    }
+                    if (mouseY >= buyY + 19 && mouseY < buyY + 33) {
+                        PokeStonksGtsAlertManager.addAlert(sel.listing().getDisplayName(), sel.listing().getUnitPrice(), true);
+                        activeTab = 2;
+                        return true;
+                    }
+                }
+            }
+            confirmBuy = false;
+        } else if (activeTab == 2) {
+            int leftW = 176;
+            int leftX = wx + 6;
+            int qx = leftX + 6;
+            int qw = leftW - 12;
+            int pw = qw - 46;
+            if (mouseX >= qx && mouseX < qx + qw && mouseY >= bodyY + 18 && mouseY < bodyY + 33) {
+                alertActiveField = 0;
+                return true;
+            }
+            if (mouseX >= qx && mouseX < qx + pw && mouseY >= bodyY + 36 && mouseY < bodyY + 51) {
+                alertActiveField = 1;
+                return true;
+            }
+            if (mouseX >= qx + pw + 4 && mouseX < qx + qw && mouseY >= bodyY + 36 && mouseY < bodyY + 51) {
+                alertUnitMode = !alertUnitMode;
+                return true;
+            }
+            if (mouseX >= qx && mouseX < qx + qw && mouseY >= bodyY + 54 && mouseY < bodyY + 69) {
+                double maxP = parseDoubleSafe(alertPriceDraft);
+                if (!alertQueryDraft.isBlank() && maxP > 0) {
+                    PokeStonksGtsAlertManager.addAlert(alertQueryDraft.trim(), maxP, alertUnitMode);
+                    alertQueryDraft = "";
+                    alertPriceDraft = "";
+                }
+                return true;
+            }
+            List<GtsPriceAlert> alerts = PokeStonksGtsAlertManager.getAlerts();
+            int ry = bodyY + 73;
+            int maxRows = Math.max(1, (bodyY + bodyH - 6 - ry) / 22);
+            for (int i = alertScroll; i < Math.min(alerts.size(), alertScroll + maxRows); i++) {
+                GtsPriceAlert a = alerts.get(i);
+                if (mouseY >= ry + 3 && mouseY < ry + 17) {
+                    if (mouseX >= qx + qw - 36 && mouseX < qx + qw - 16) {
+                        PokeStonksGtsAlertManager.toggleAlert(a.id);
+                        return true;
+                    }
+                    if (mouseX >= qx + qw - 14 && mouseX < qx + qw - 2) {
+                        PokeStonksGtsAlertManager.removeAlert(a.id);
+                        return true;
+                    }
+                }
+                ry += 22;
+            }
+            int rightX = leftX + leftW + 6;
+            int rightW = winW - 18 - leftW;
+            int txHeaderY = bodyY + 35;
+            if (mouseX >= rightX + rightW - 42 && mouseX < rightX + rightW - 6 && mouseY >= txHeaderY - 2 && mouseY < txHeaderY + 10) {
+                PokeStonksGtsAlertManager.clearTransactions();
+                txScroll = 0;
+                return true;
+            }
+        } else if (activeTab == 3) {
+            int colW = (winW - 18) / 2;
+            int leftX = wx + 6;
+            int rightX = leftX + colW + 6;
+            if (mouseX >= leftX + colW - 86 && mouseX < leftX + colW - 6 && mouseY >= bodyY + 4 && mouseY < bodyY + 18) {
+                GtsConfig.get().customGtsGui = false;
+                GtsConfig.save();
+                this.close();
+                sendCmd("gts gui onglet vendre");
+                return true;
+            }
+            if (mouseX >= rightX + colW - 86 && mouseX < rightX + colW - 6 && mouseY >= bodyY + 4 && mouseY < bodyY + 18) {
+                sendCmd("gts gui recuperer tout");
+                return true;
+            }
+            int sy = bodyY + 24;
+            for (int i = 0; i < Math.min(8, myActiveSales.size()); i++) {
+                if (mouseX >= leftX + colW - 50 && mouseX < leftX + colW - 10 && mouseY >= sy + 4 && mouseY < sy + 18) {
+                    sendCmd("gts gui retirer " + myActiveSales.get(i).id());
+                    return true;
+                }
+                sy += 24;
+            }
+            int ey = bodyY + 24;
+            for (int i = 0; i < Math.min(8, myExpiredSales.size()); i++) {
+                if (mouseX >= rightX + colW - 56 && mouseX < rightX + colW - 10 && mouseY >= ey + 4 && mouseY < ey + 18) {
+                    sendCmd("gts gui recuperer " + myExpiredSales.get(i).id());
+                    return true;
+                }
+                ey += 24;
+            }
+        }
+
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        int dir = verticalAmount > 0 ? -1 : 1;
+        if (activeTab == 0 || activeTab == 1) {
+            listScroll = Math.max(0, listScroll + dir);
+        } else if (activeTab == 2) {
+            txScroll = Math.max(0, txScroll + dir);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(char chr, int modifiers) {
+        if (chr >= 32 && chr != 127) {
+            if ((activeTab == 0 || activeTab == 1) && searchFocused && searchDraft.length() < 32) {
+                searchDraft += chr;
+                listScroll = 0;
+                return true;
+            }
+            if (activeTab == 2) {
+                if (alertActiveField == 0 && alertQueryDraft.length() < 32) {
+                    alertQueryDraft += chr;
+                    return true;
+                }
+                if (alertActiveField == 1 && alertPriceDraft.length() < 12 && (Character.isDigit(chr) || chr == '.' || chr == ',')) {
+                    alertPriceDraft += chr;
+                    return true;
+                }
+            }
+        }
+        return super.charTyped(chr, modifiers);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            this.close();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if ((activeTab == 0 || activeTab == 1) && searchFocused && !searchDraft.isEmpty()) {
+                searchDraft = searchDraft.substring(0, searchDraft.length() - 1);
+                listScroll = 0;
+                return true;
+            }
+            if (activeTab == 2) {
+                if (alertActiveField == 0 && !alertQueryDraft.isEmpty()) {
+                    alertQueryDraft = alertQueryDraft.substring(0, alertQueryDraft.length() - 1);
+                } else if (alertActiveField == 1 && !alertPriceDraft.isEmpty()) {
+                    alertPriceDraft = alertPriceDraft.substring(0, alertPriceDraft.length() - 1);
+                }
+                return true;
+            }
+        }
+        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && (activeTab == 0 || activeTab == 1) && searchFocused) {
+            if (!searchDraft.isBlank()) {
+                sendCmd("gts gui recherche " + searchDraft.trim());
+            } else {
+                sendCmd("gts gui effacer");
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void close() {
+        sendCmd("gts gui fermer");
+        if (this.client != null) {
+            this.client.setScreen(null);
+        }
+    }
+
+    private void sendCmd(String cmd) {
+        if (this.client != null && this.client.player != null && this.client.player.networkHandler != null) {
+            this.client.player.networkHandler.sendChatCommand(cmd);
+        }
+    }
+
+    private void refreshFromDataStore(boolean force) {
+        if (mdsInstance == null || mdsVersionM == null) return;
+        try {
+            long ver = ((Number) mdsVersionM.invoke(mdsInstance)).longValue();
+            if (!force && ver == lastDataVersion) return;
+            lastDataVersion = ver;
+
+            marketOffers.clear();
+            int count = Math.min(500, Math.max(0, (int) parseDoubleSafe(getMdsVar("gts_nombre"))));
+            List<GtsListing> rawListings = new ArrayList<>(count);
+            for (int i = 1; i <= count; i++) {
+                String p = "gts_" + i + "_";
+                String id = getMdsVar(p + "id");
+                String type = getMdsVar(p + "type");
+                double price = parseDoubleSafe(getMdsVar(p + "prix"));
+                if (price <= 0) continue;
+
+                boolean isPoke = "pokemon".equalsIgnoreCase(type);
+                int qty = isPoke ? 1 : Math.max(1, (int) parseDoubleSafe(getMdsVar(p + "quantite")));
+                String name = resolveName(p);
+                NormalizedKey key = resolveKey(p, isPoke, name);
+                String uid = (!id.isEmpty() && !"0".equals(id)) ? id : (key.getValue() + "#" + i);
+                GtsListing gl = new GtsListing(uid, key, name, price, qty, 0, 0, 0, 0);
+                rawListings.add(gl);
+
+                ItemStack icon = resolveIcon(p, isPoke);
+                GtsFlipOpportunity flip = PokeStonksGtsAlertManager.getFlipForListing(gl, repository);
+                boolean alertMatch = PokeStonksGtsAlertManager.isDealMatch(gl) != null;
+                marketOffers.add(new FullOffer(gl, getMdsVar(p + "vendeur"), getMdsVar(p + "temps"), isPoke, icon, flip, alertMatch));
+            }
+
+            if (repository != null && !rawListings.isEmpty()) {
+                repository.recordVisibleListings(rawListings);
+                PokeStonksGtsAlertManager.checkListings(rawListings);
+                PokeStonksGtsAlertManager.scanFlipOpportunities(rawListings, repository);
+            }
+
+            myActiveSales.clear();
+            int myCount = Math.min(50, Math.max(0, (int) parseDoubleSafe(getMdsVar("gts_mes_nombre"))));
+            for (int i = 1; i <= myCount; i++) {
+                String p = "gts_mes_" + i + "_";
+                String id = getMdsVar(p + "id");
+                if (!id.isEmpty() && !"0".equals(id)) {
+                    myActiveSales.add(new MyOffer(id, resolveName(p), parseDoubleSafe(getMdsVar(p + "prix")),
+                            Math.max(1, (int) parseDoubleSafe(getMdsVar(p + "quantite"))), ItemStack.EMPTY, false));
+                }
+            }
+
+            myExpiredSales.clear();
+            int expCount = Math.min(50, Math.max(0, (int) parseDoubleSafe(getMdsVar("gts_exp_nombre"))));
+            for (int i = 1; i <= expCount; i++) {
+                String p = "gts_exp_" + i + "_";
+                String id = getMdsVar(p + "id");
+                if (!id.isEmpty() && !"0".equals(id)) {
+                    myExpiredSales.add(new MyOffer(id, resolveName(p), parseDoubleSafe(getMdsVar(p + "prix")),
+                            Math.max(1, (int) parseDoubleSafe(getMdsVar(p + "quantite"))), ItemStack.EMPTY, true));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private List<FullOffer> getFilteredOffers() {
+        String normQ = normalize(searchDraft);
+        List<FullOffer> out = new ArrayList<>();
+        for (FullOffer o : marketOffers) {
+            if (activeTab == 1 && o.flip() == null) continue;
+            if (typeFilter == 1 && !o.isPokemon()) continue;
+            if (typeFilter == 2 && o.isPokemon()) continue;
+            if (!normQ.isEmpty()) {
+                if (!normalize(o.listing().getDisplayName()).contains(normQ)
+                        && !normalize(o.seller()).contains(normQ)) {
+                    continue;
+                }
+            }
+            out.add(o);
+        }
+        int effSort = (activeTab == 1 && sortMode == 0) ? 2 : sortMode;
+        if (effSort == 0) {
+            out.sort(Comparator.comparingDouble(o -> o.listing().getUnitPrice()));
+        } else if (effSort == 1) {
+            out.sort(Comparator.comparingDouble((FullOffer o) -> o.listing().getUnitPrice()).reversed());
+        } else if (effSort == 2) {
+            out.sort(Comparator.comparingDouble((FullOffer o) -> o.flip() != null ? o.flip().totalProfit() : -1.0).reversed());
+        } else {
+            out.sort(Comparator.comparing(o -> o.listing().getDisplayName(), String.CASE_INSENSITIVE_ORDER));
+        }
+        return out;
+    }
+
+    private FullOffer findSelectedOffer(List<FullOffer> filtered) {
+        if (selectedUid != null) {
+            for (FullOffer o : filtered) {
+                if (selectedUid.equals(o.listing().getListingUid())) return o;
+            }
+        }
+        return filtered.isEmpty() ? null : filtered.get(0);
+    }
+
+    private String resolveName(String prefix) {
+        String cle = getMdsVar(prefix + "nom_cle");
+        String raw = getMdsVar(prefix + "nom");
+        if (!cle.isEmpty() && !"0".equals(cle)) {
+            String tr = I18n.translate(cle);
+            if (!tr.equals(cle)) return tr;
+        }
+        if (!raw.isEmpty() && !"0".equals(raw)) {
+            return raw.replaceAll("(?i)[§&][0-9A-FK-OR]", "").trim();
+        }
+        return !cle.isEmpty() && !"0".equals(cle) ? cle : "Offre GTS";
+    }
+
+    private NormalizedKey resolveKey(String prefix, boolean isPoke, String displayName) {
+        if (isPoke) {
+            String app = getMdsVar(prefix + "apparence");
+            boolean shiny = "true".equalsIgnoreCase(getMdsVar(prefix + "shiny"));
+            String sp = displayName;
+            if (!app.isEmpty()) {
+                String[] parts = app.split(":", 4);
+                if (parts.length > 0 && !parts[0].isBlank()) sp = parts[0];
+                if (parts.length > 2) shiny = shiny || Boolean.parseBoolean(parts[2]);
+            }
+            return NormalizedKey.forPokemon(sp, shiny, "default");
+        }
+        String obj = getMdsVar(prefix + "objet");
+        return NormalizedKey.forItem(!obj.isEmpty() && !"0".equals(obj) ? obj : displayName);
+    }
+
+    private ItemStack resolveIcon(String prefix, boolean isPoke) {
+        String key = isPoke ? getMdsVar(prefix + "apparence") : getMdsVar(prefix + "objet");
+        if (key.isEmpty() || "0".equals(key)) return new ItemStack(Items.CHEST);
+        ItemStack cached = iconCache.get(key);
+        if (cached != null) return cached;
+        ItemStack res = ItemStack.EMPTY;
+        if (isPoke) {
+            String sp = key.split(":", 2)[0];
+            res = PokeStonksPlayerTracker.resolveSpeciesIcon(sp);
+        } else {
+            Identifier id = Identifier.tryParse(key.contains(":") ? key : ("minecraft:" + key));
+            if (id != null) {
+                Item item = Registries.ITEM.get(id);
+                if (item != Items.AIR) res = new ItemStack(item);
+            }
+        }
+        if (res.isEmpty()) res = new ItemStack(Items.PAPER);
+        iconCache.put(key, res);
+        return res;
+    }
+
+    private void drawBtn(DrawContext context, HudCanvasBridge bridge, Object uiCanvas,
+                         int x, int y, int w, int h, String lbl, int mx, int my, boolean primary) {
+        PokeStonksTheme theme = PokeStonksTheme.current();
+        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
+        int bg = primary ? (hov ? 0xFFFFF078 : theme.accent) : (hov ? 0xFF1760B8 : COLOR_PILL_DARK);
+        int border = primary ? theme.accentBottom : (hov ? theme.accent : COLOR_PILL_BORDER);
+        int fg = primary ? theme.accentTextDark : COLOR_WHITE;
+        drawGtsPill(context, bridge, uiCanvas, x, y, w, h, 4.0f, bg, border);
+        int lw = Math.round(this.textRenderer.getWidth(lbl) * 0.64f);
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, lbl, w - 6),
+                x + Math.max(3, (w - lw) / 2.0f), y + (h - 5) / 2.0f, 0.64f, fg, !primary);
+    }
+
+    private void drawMiniBtn(DrawContext context, HudCanvasBridge bridge, Object uiCanvas,
+                             int x, int y, int w, int h, String lbl, int mx, int my, int color) {
+        boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
+        drawGtsPill(context, bridge, uiCanvas, x, y, w, h, 4.0f, hov ? 0xFF1760B8 : COLOR_PILL_BG, color);
+        int lw = Math.round(this.textRenderer.getWidth(lbl) * 0.58f);
+        drawScaledText(context, this.textRenderer, lbl, x + Math.max(2, (w - lw) / 2.0f), y + 4.5f, 0.58f, color, true);
+    }
+
+    private static String getMdsVar(String name) {
+        if (mdsInstance == null || mdsFindM == null) return "";
+        try {
+            Object opt = mdsFindM.invoke(mdsInstance, name);
+            if (opt != null && Boolean.TRUE.equals(optIsPresentM.invoke(opt))) {
+                Object val = optGetM.invoke(opt);
+                return val != null ? val.toString() : "";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static double parseDoubleSafe(String s) {
+        if (s == null || s.isBlank()) return 0.0;
+        try {
+            return Double.parseDouble(s.trim().replace(',', '.'));
+        } catch (NumberFormatException ignored) {
+            return 0.0;
+        }
+    }
+
+    private static String normalize(String s) {
+        if (s == null) return "";
+        return Normalizer.normalize(s, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT)
+                .trim();
+    }
+
+    private static void ensureMdsReflection() {
+        if (mdsInit) return;
+        mdsInit = true;
+        try {
+            Class<?> mdsCls = Class.forName("fr.pokeisland.client.menu.MenuDataStore");
+            mdsInstance = mdsCls.getMethod("getInstance").invoke(null);
+            mdsVersionM = mdsCls.getMethod("version");
+            mdsFindM = mdsCls.getMethod("find", String.class);
+            optIsPresentM = Optional.class.getMethod("isPresent");
+            optGetM = Optional.class.getMethod("get");
+        } catch (Throwable ignored) {
+        }
+    }
+}
