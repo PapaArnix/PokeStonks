@@ -103,6 +103,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
     private int searchDebounceTicks = 0;
     private String lastSentServerSearch = "";
     private FullOffer hoveredRowOffer = null;
+    private List<Text> hoveredChartTooltipLines = null;
 
     private final List<FullOffer> marketOffers = new ArrayList<>();
     private final List<MyOffer> myActiveSales = new ArrayList<>();
@@ -166,6 +167,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         hoveredRowOffer = null;
+        hoveredChartTooltipLines = null;
         refreshFromDataStore(false);
         this.renderBackground(context, mouseX, mouseY, delta);
 
@@ -235,7 +237,9 @@ public class PokeStonksCustomGtsScreen extends Screen {
                 + flipCount + " flips rentables (30j)";
         drawScaledText(context, this.textRenderer, foot, wx + 10, footerY + 2, 0.62f, COLOR_SUBTEXT, true);
 
-        if ((activeTab == 0 || activeTab == 1) && hoveredRowOffer != null && !hoveredRowOffer.tooltipRaw().isEmpty()) {
+        if ((activeTab == 0 || activeTab == 1) && hoveredChartTooltipLines != null && !hoveredChartTooltipLines.isEmpty()) {
+            context.drawTooltip(this.textRenderer, hoveredChartTooltipLines, mouseX, mouseY);
+        } else if ((activeTab == 0 || activeTab == 1) && hoveredRowOffer != null && !hoveredRowOffer.tooltipRaw().isEmpty()) {
             List<Text> tipLines = buildTooltipLines(hoveredRowOffer);
             if (!tipLines.isEmpty()) {
                 context.drawTooltip(this.textRenderer, tipLines, mouseX, mouseY);
@@ -387,7 +391,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
         int cw = rightW - 12;
         int ch = Math.max(88, Math.round(bodyH * 0.36f));
         drawGtsPill(context, bridge, uiCanvas, cx, cy, cw, ch, 5.0f, 0xEE05101F, theme.pillBorder);
-        renderMiniChart(context, cx, cy, cw, ch, stats);
+        renderMiniChart(context, cx, cy, cw, ch, stats, mouseX, mouseY);
 
         int iy = cy + ch + 5;
         boolean isFav = isFavoriteKey(l.getKey().getValue());
@@ -755,7 +759,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
         return out;
     }
 
-    private void renderMiniChart(DrawContext context, int chartX, int chartY, int chartW, int chartH, PriceStats stats) {
+    private void renderMiniChart(DrawContext context, int chartX, int chartY, int chartW, int chartH, PriceStats stats,
+                                 int mouseX, int mouseY) {
         if (stats == null || !stats.hasData()) {
             drawScaledText(context, this.textRenderer, "1er relevé enregistré", chartX + 16, chartY + chartH / 2 - 4, 0.62f, COLOR_MUTED, true);
             return;
@@ -796,14 +801,26 @@ public class PokeStonksCustomGtsScreen extends Screen {
         int rawCount = points.size();
         int bucketCount = Math.min(12, rawCount);
         double[] bVals = new double[bucketCount];
+        double[] bLocMin = new double[bucketCount];
+        double[] bLocMax = new double[bucketCount];
+        int[] bCounts = new int[bucketCount];
         for (int b = 0; b < bucketCount; b++) {
             int start = (int) Math.floor((double) b * rawCount / bucketCount);
             int end = Math.max(start + 1, (int) Math.floor((double) (b + 1) * rawCount / bucketCount));
             double sum = 0.0;
+            double locMin = Double.MAX_VALUE;
+            double locMax = -Double.MAX_VALUE;
             for (int j = start; j < end; j++) {
-                sum += points.get(j).unitPrice;
+                double p = points.get(j).unitPrice;
+                sum += p;
+                if (p < locMin) locMin = p;
+                if (p > locMax) locMax = p;
             }
-            bVals[b] = sum / (end - start);
+            int cnt = end - start;
+            bVals[b] = sum / cnt;
+            bLocMin[b] = locMin;
+            bLocMax[b] = locMax;
+            bCounts[b] = cnt;
         }
 
         double bMin = bVals[0];
@@ -866,11 +883,52 @@ public class PokeStonksCustomGtsScreen extends Screen {
             }
             context.draw();
         }
+        int hoveredIdx = -1;
+        if (bucketCount > 0 && mouseX >= chartX && mouseX < chartX + chartW && mouseY >= chartY && mouseY < chartY + chartH) {
+            float bestDist = Float.MAX_VALUE;
+            for (int i = 0; i < bucketCount; i++) {
+                float d = Math.abs(mouseX - px[i]);
+                if (d < bestDist) {
+                    bestDist = d;
+                    hoveredIdx = i;
+                }
+            }
+        }
+
+        if (hoveredIdx >= 0) {
+            int hcx = Math.round(px[hoveredIdx]);
+            context.fill(hcx, py0, hcx + 1, py0 + ph, 0x66FFFFFF);
+        }
+
         for (int i = 0; i < bucketCount; i++) {
             int cx = Math.round(px[i]);
             int cy = Math.round(py[i]);
-            context.fill(cx - 1, cy - 1, cx + 2, cy + 2,
-                    bVals[i] <= stats.average30d() ? COLOR_GREEN : COLOR_RED_URGENT);
+            int dotCol = bVals[i] <= stats.average30d() ? COLOR_GREEN : COLOR_RED_URGENT;
+            if (i == hoveredIdx) {
+                context.fill(cx - 3, cy - 3, cx + 4, cy + 4, COLOR_WHITE);
+                context.fill(cx - 2, cy - 2, cx + 3, cy + 3, dotCol);
+            } else {
+                context.fill(cx - 1, cy - 1, cx + 2, cy + 2, dotCol);
+            }
+        }
+
+        if (hoveredIdx >= 0) {
+            double val = bVals[hoveredIdx];
+            double avg30 = stats.average30d();
+            List<Text> tip = new ArrayList<>();
+            tip.add(Text.literal("§6Point #" + (hoveredIdx + 1) + "/" + bucketCount + " §7(" + bCounts[hoveredIdx] + " relevé" + (bCounts[hoveredIdx] > 1 ? "s" : "") + ")"));
+            tip.add(Text.literal("§fPrix moy. : §e" + PokeStonksGtsAlertManager.formatMoney(val) + "/u"));
+            if (bCounts[hoveredIdx] > 1) {
+                tip.add(Text.literal("§7Min: §a" + PokeStonksGtsAlertManager.formatMoney(bLocMin[hoveredIdx])
+                        + " §7· Max: §c" + PokeStonksGtsAlertManager.formatMoney(bLocMax[hoveredIdx])));
+            }
+            if (avg30 > 0) {
+                double diffPct = ((val - avg30) / avg30) * 100.0;
+                String diffCol = diffPct <= 0 ? "§a" : "§c";
+                String sign = diffPct > 0 ? "+" : "";
+                tip.add(Text.literal(diffCol + sign + Math.round(diffPct) + "% §7vs moy. 30j (" + PokeStonksGtsAlertManager.formatMoney(avg30) + ")"));
+            }
+            hoveredChartTooltipLines = tip;
         }
     }
 
