@@ -102,15 +102,32 @@ public class GtsTrackerClient implements ClientModInitializer {
                 // 2. Enregistrement passif et asynchrone des prix unitaires (sans doublon par écran)
                 repository.recordVisibleListings(visibleListings);
 
-                // 2b. Scan des alertes de prix GTS configurées par le joueur
+                // 2b. Scan des alertes de prix GTS & opportunités Achat-Revente (Flips 30j)
                 PokeStonksGtsAlertManager.checkListings(visibleListings);
+                PokeStonksGtsAlertManager.scanFlipOpportunities(visibleListings, repository);
                 if (inspector.isMarketTabActive(renderedScreen)) {
                     for (GtsListing l : visibleListings) {
-                        if (l.getWidth() > 0 && l.getHeight() > 0 && PokeStonksGtsAlertManager.isDealMatch(l) != null) {
+                        if (l.getWidth() <= 0 || l.getHeight() <= 0) continue;
+                        if (PokeStonksGtsAlertManager.isDealMatch(l) != null) {
                             drawContext.fill(l.getX(), l.getY(), l.getX() + l.getWidth(), l.getY() + 2, 0xFF39FF88);
                             drawContext.fill(l.getX(), l.getY() + l.getHeight() - 2, l.getX() + l.getWidth(), l.getY() + l.getHeight(), 0xFF39FF88);
                             drawContext.fill(l.getX(), l.getY(), l.getX() + 2, l.getY() + l.getHeight(), 0xFF39FF88);
                             drawContext.fill(l.getX() + l.getWidth() - 2, l.getY(), l.getX() + l.getWidth(), l.getY() + l.getHeight(), 0xFF39FF88);
+                        } else {
+                            var flip = PokeStonksGtsAlertManager.getFlipForListing(l, repository);
+                            if (flip != null && mc != null && mc.textRenderer != null) {
+                                int col = flip.roiPct() >= 40.0 ? 0xFF39FF88 : 0xFFFFD700;
+                                drawContext.fill(l.getX(), l.getY(), l.getX() + l.getWidth(), l.getY() + 1, col);
+                                drawContext.fill(l.getX(), l.getY() + l.getHeight() - 1, l.getX() + l.getWidth(), l.getY() + l.getHeight(), col);
+                                drawContext.fill(l.getX(), l.getY(), l.getX() + 1, l.getY() + l.getHeight(), col);
+                                drawContext.fill(l.getX() + l.getWidth() - 1, l.getY(), l.getX() + l.getWidth(), l.getY() + l.getHeight(), col);
+                                String badge = "+" + Math.round(flip.roiPct()) + "%";
+                                int bw = Math.round(mc.textRenderer.getWidth(badge) * 0.62f) + 6;
+                                int bx = l.getX() + l.getWidth() - bw - 2;
+                                int by = l.getY() + 2;
+                                drawContext.fill(bx, by, bx + bw, by + 10, 0xCC061936);
+                                PokeStonksInGameHud.drawScaledText(drawContext, mc.textRenderer, badge, bx + 3, by + 2, 0.62f, col, true);
+                            }
                         }
                     }
                 }

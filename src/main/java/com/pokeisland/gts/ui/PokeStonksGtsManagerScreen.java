@@ -2,6 +2,7 @@ package com.pokeisland.gts.ui;
 
 import com.pokeisland.gts.hud.PokeStonksGtsAlertManager;
 import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsDealHit;
+import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsFlipOpportunity;
 import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsPriceAlert;
 import com.pokeisland.gts.hud.PokeStonksGtsAlertManager.GtsTransaction;
 import com.pokeisland.gts.ui.PokeStonksInGameHud.HudCanvasBridge;
@@ -24,8 +25,10 @@ public class PokeStonksGtsManagerScreen extends Screen {
     private String priceDraft = "";
     private boolean unitPriceMode = true;
     private int activeField = 0; // 0 = query, 1 = price
+    private int rightTab = 0; // 0 = Achat-Revente (Flips 30j), 1 = Bilan & Historique
     private int alertScroll = 0;
     private int txScroll = 0;
+    private int flipScroll = 0;
 
     public PokeStonksGtsManagerScreen(Screen parent) {
         super(Text.literal("PokéStonks - GTS Tracker"));
@@ -158,16 +161,74 @@ public class PokeStonksGtsManagerScreen extends Screen {
         }
 
         // =====================================================================
-        // Colonne Droite : Bilan + Offres trouvées + Historique Achats/Ventes
+        // Colonne Droite : Onglets [Achat-Revente (Flips 30j)] / [Bilan & Historique]
         // =====================================================================
         drawGtsPill(context, bridge, uiCanvas, rightX, colY, rightW, colH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
 
-        // Bilan financier
+        int tabW = (rightW - 16) / 2;
+        int tabY = colY + 5;
+        List<GtsFlipOpportunity> flips = PokeStonksGtsAlertManager.getFlipOpportunities();
+        String flipTabLbl = "★ Achat-Revente (" + flips.size() + ")";
+        drawGtsPill(context, bridge, uiCanvas, rightX + 6, tabY, tabW, 14, 4.0f,
+                rightTab == 0 ? 0xFF1A4272 : COLOR_PILL_DARK, rightTab == 0 ? COLOR_GREEN : COLOR_PILL_BORDER);
+        drawScaledText(context, this.textRenderer, flipTabLbl, rightX + 12, tabY + 4, 0.64f,
+                rightTab == 0 ? COLOR_GREEN : COLOR_SUBTEXT, true);
+
+        drawGtsPill(context, bridge, uiCanvas, rightX + 10 + tabW, tabY, tabW, 14, 4.0f,
+                rightTab == 1 ? 0xFF1A4272 : COLOR_PILL_DARK, rightTab == 1 ? COLOR_GOLD : COLOR_PILL_BORDER);
+        drawScaledText(context, this.textRenderer, "Bilan & Historique", rightX + 16 + tabW, tabY + 4, 0.64f,
+                rightTab == 1 ? COLOR_GOLD : COLOR_SUBTEXT, true);
+
+        if (rightTab == 0) {
+            int fHeaderY = tabY + 18;
+            drawScaledText(context, this.textRenderer, "Meilleures affaires rentables (vs Moyenne 30j)",
+                    rightX + 8, fHeaderY, 0.64f, COLOR_GOLD, true);
+
+            int fListY = fHeaderY + 11;
+            int fListH = colY + colH - 6 - fListY;
+            int fRowH = 24;
+            int maxFlips = Math.max(1, fListH / (fRowH + 2));
+            if (flipScroll > Math.max(0, flips.size() - maxFlips)) {
+                flipScroll = Math.max(0, flips.size() - maxFlips);
+            }
+
+            if (flips.isEmpty()) {
+                drawScaledText(context, this.textRenderer, "Ouvre le GTS et parcours les pages pour scanner",
+                        rightX + 8, fListY + 10, 0.64f, COLOR_MUTED, true);
+                drawScaledText(context, this.textRenderer, "les offres vendues >= 15% sous la moyenne 30j.",
+                        rightX + 8, fListY + 20, 0.64f, COLOR_MUTED, true);
+            } else {
+                int fy = fListY;
+                for (int i = flipScroll; i < Math.min(flips.size(), flipScroll + maxFlips); i++) {
+                    GtsFlipOpportunity fl = flips.get(i);
+                    int bCol = fl.roiPct() >= 40.0 ? COLOR_GREEN : COLOR_GOLD;
+                    drawGtsPill(context, bridge, uiCanvas, rightX + 6, fy, rightW - 12, fRowH, 4.0f, COLOR_PILL_DARK, bCol);
+
+                    String gainStr = "+" + PokeStonksGtsAlertManager.formatMoney(fl.totalProfit())
+                            + " (+" + Math.round(fl.roiPct()) + "%)";
+                    int gw = Math.round(this.textRenderer.getWidth(gainStr) * 0.64f);
+                    String title = fl.displayName() + (fl.quantity() > 1 ? " x" + fl.quantity() : "");
+                    drawScaledText(context, this.textRenderer, truncate(this.textRenderer, title, rightW - 28 - gw),
+                            rightX + 11, fy + 4, 0.68f, COLOR_WHITE, true);
+                    drawScaledText(context, this.textRenderer, gainStr,
+                            rightX + rightW - 12 - gw, fy + 4, 0.64f, bCol, true);
+
+                    String sub = "Achat: " + PokeStonksGtsAlertManager.formatMoney(fl.buyUnitPrice())
+                            + "/u → Moy 30j: " + PokeStonksGtsAlertManager.formatMoney(fl.avg30dPrice()) + "/u";
+                    drawScaledText(context, this.textRenderer, truncate(this.textRenderer, sub, rightW - 22),
+                            rightX + 11, fy + 14, 0.58f, COLOR_SUBTEXT, true);
+                    fy += fRowH + 2;
+                }
+            }
+            return;
+        }
+
+        // Bilan financier (Onglet 1)
         double earned = PokeStonksGtsAlertManager.getTotalEarned();
         double spent = PokeStonksGtsAlertManager.getTotalSpent();
         double net = earned - spent;
 
-        int sumY = colY + 6;
+        int sumY = tabY + 18;
         drawGtsPill(context, bridge, uiCanvas, rightX + 6, sumY, rightW - 12, 24, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
         drawScaledText(context, this.textRenderer, "Gagné: +" + PokeStonksGtsAlertManager.formatMoney(earned),
                 rightX + 12, sumY + 4, 0.68f, COLOR_GREEN, true);
@@ -319,15 +380,31 @@ public class PokeStonksGtsManagerScreen extends Screen {
             ry += rowH + 2;
         }
 
-        // Clic sur Vider l'historique
-        List<GtsDealHit> deals = PokeStonksGtsAlertManager.getRecentDeals();
-        int dealsH = deals.isEmpty() ? 16 : Math.min(3, deals.size()) * 18;
-        int txHeaderY = colY + 35 + 11 + dealsH + 4;
-        int clrX = rightX + rightW - 42;
-        if (mouseX >= clrX && mouseX < clrX + 36 && mouseY >= txHeaderY - 2 && mouseY < txHeaderY + 10) {
-            PokeStonksGtsAlertManager.clearTransactions();
-            txScroll = 0;
-            return true;
+        // Clic sur onglets colonne droite
+        int tabW = (rightW - 16) / 2;
+        int tabY = colY + 5;
+        if (mouseY >= tabY && mouseY < tabY + 14) {
+            if (mouseX >= rightX + 6 && mouseX < rightX + 6 + tabW) {
+                rightTab = 0;
+                return true;
+            }
+            if (mouseX >= rightX + 10 + tabW && mouseX < rightX + 10 + tabW * 2) {
+                rightTab = 1;
+                return true;
+            }
+        }
+
+        // Clic sur Vider l'historique (onglet 1)
+        if (rightTab == 1) {
+            List<GtsDealHit> deals = PokeStonksGtsAlertManager.getRecentDeals();
+            int dealsH = deals.isEmpty() ? 16 : Math.min(3, deals.size()) * 18;
+            int txHeaderY = tabY + 18 + 29 + 11 + dealsH + 4;
+            int clrX = rightX + rightW - 42;
+            if (mouseX >= clrX && mouseX < clrX + 36 && mouseY >= txHeaderY - 2 && mouseY < txHeaderY + 10) {
+                PokeStonksGtsAlertManager.clearTransactions();
+                txScroll = 0;
+                return true;
+            }
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
@@ -339,6 +416,8 @@ public class PokeStonksGtsManagerScreen extends Screen {
         int wx = (this.width - winW) / 2;
         if (mouseX < wx + 178) {
             alertScroll = Math.max(0, alertScroll + (verticalAmount > 0 ? -1 : 1));
+        } else if (rightTab == 0) {
+            flipScroll = Math.max(0, flipScroll + (verticalAmount > 0 ? -1 : 1));
         } else {
             txScroll = Math.max(0, txScroll + (verticalAmount > 0 ? -1 : 1));
         }

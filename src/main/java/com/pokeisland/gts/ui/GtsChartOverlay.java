@@ -231,6 +231,16 @@ public class GtsChartOverlay {
         cursorY += pillH + pillGap;
 
         drawStatPill(context, textRenderer, bridge, uiCanvas, innerX, cursorY, innerW, pillH, s, "Max 30j", formatPrice(max30d), COLOR_OVERPRICED);
+        cursorY += pillH + pillGap;
+
+        if (stats != null && stats.hasData() && unitPrice > 0.0001 && cursorY + pillH <= panelY + panelH - 4) {
+            double profitTotal = (avg30d - unitPrice) * hoveredListing.getQuantity();
+            double roiPct = ((avg30d - unitPrice) / unitPrice) * 100.0;
+            String flipSign = profitTotal >= 0 ? "+" : "";
+            String flipTxt = flipSign + formatPrice(profitTotal) + " (" + flipSign + Math.round(roiPct) + "%)";
+            drawStatPill(context, textRenderer, bridge, uiCanvas, innerX, cursorY, innerW, pillH, s,
+                    "Revente", flipTxt, profitTotal >= 0 ? COLOR_GOOD_DEAL : COLOR_OVERPRICED);
+        }
 
         if (uiCanvas != null) {
             bridge.flush(uiCanvas);

@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.pokeisland.gts.client.GtsConfig;
 import com.pokeisland.gts.data.GtsListing;
+import com.pokeisland.gts.data.PriceHistoryRepository;
+import com.pokeisland.gts.data.PriceHistoryRepository.PriceStats;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
@@ -19,6 +21,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +73,17 @@ public final class PokeStonksGtsAlertManager {
             String timeLabel
     ) {}
 
+    public record GtsFlipOpportunity(
+            String listingUid,
+            String displayName,
+            double buyUnitPrice,
+            double avg30dPrice,
+            int quantity,
+            double totalProfit,
+            double roiPct,
+            long seenAtMs
+    ) {}
+
     private static final class AlertStore {
         List<GtsPriceAlert> alerts = new ArrayList<>();
     }
@@ -92,6 +106,7 @@ public final class PokeStonksGtsAlertManager {
     private static final List<GtsDealHit> ACTIVE_POPUPS = new ArrayList<>();
     private static final List<GtsDealHit> RECENT_DEALS = new ArrayList<>();
     private static final List<GtsTransaction> TRANSACTIONS = new ArrayList<>();
+    private static final List<GtsFlipOpportunity> FLIP_OPPORTUNITIES = new ArrayList<>();
     private static final Map<String, Long> SEEN_LISTING_COOLDOWN = new HashMap<>();
 
     private static boolean alertsLoaded = false;
@@ -221,6 +236,60 @@ public final class PokeStonksGtsAlertManager {
 
     public static synchronized List<GtsDealHit> getRecentDeals() {
         return List.copyOf(RECENT_DEALS);
+    }
+
+    public static synchronized GtsFlipOpportunity getFlipForListing(GtsListing listing, PriceHistoryRepository repo) {
+        if (listing == null || repo == null || listing.getUnitPrice() <= 0.0) {
+            return null;
+        }
+        PriceStats stats = repo.getStats30Days(listing.getKey());
+        if (stats == null || !stats.hasData() || stats.totalSamples() < 2) {
+            return null;
+        }
+        double avg = stats.average30d();
+        double buy = listing.getUnitPrice();
+        if (avg <= buy) {
+            return null;
+        }
+        double profitUnit = avg - buy;
+        double totalProfit = profitUnit * listing.getQuantity();
+        double roiPct = (profitUnit / buy) * 100.0;
+        if (roiPct < 15.0 || totalProfit < 500.0) {
+            return null;
+        }
+        return new GtsFlipOpportunity(
+                listing.getListingUid(),
+                listing.getDisplayName(),
+                buy,
+                avg,
+                listing.getQuantity(),
+                totalProfit,
+                roiPct,
+                System.currentTimeMillis()
+        );
+    }
+
+    public static synchronized void scanFlipOpportunities(List<GtsListing> listings, PriceHistoryRepository repo) {
+        if (listings == null || listings.isEmpty() || repo == null) {
+            return;
+        }
+        Map<String, GtsFlipOpportunity> dedup = new HashMap<>();
+        for (GtsListing listing : listings) {
+            GtsFlipOpportunity flip = getFlipForListing(listing, repo);
+            if (flip != null) {
+                dedup.put(flip.listingUid(), flip);
+            }
+        }
+        FLIP_OPPORTUNITIES.clear();
+        FLIP_OPPORTUNITIES.addAll(dedup.values());
+        FLIP_OPPORTUNITIES.sort(Comparator.comparingDouble(GtsFlipOpportunity::totalProfit).reversed());
+        while (FLIP_OPPORTUNITIES.size() > 35) {
+            FLIP_OPPORTUNITIES.remove(FLIP_OPPORTUNITIES.size() - 1);
+        }
+    }
+
+    public static synchronized List<GtsFlipOpportunity> getFlipOpportunities() {
+        return List.copyOf(FLIP_OPPORTUNITIES);
     }
 
     public static synchronized void onSystemMessage(String rawText) {
