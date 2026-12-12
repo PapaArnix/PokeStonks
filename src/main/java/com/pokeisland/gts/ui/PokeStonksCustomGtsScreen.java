@@ -63,7 +63,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
     private static final String[] TYPE_LABELS = {"Tout", "Pokémon", "Objets"};
 
     private final PriceHistoryRepository repository;
-    private int activeTab = 0; // 0=Marché, 1=Achat-Revente, 2=Alertes & Bilan, 3=Mes Ventes
+    private int activeTab = 0; // 0=Marché, 1=Achat-Revente, 2=Alertes & Bilan, 3=Mes Ventes, 4=Vendre
     private int typeFilter = 0; // 0=Tout, 1=Pokémon, 2=Objets
     private int sortMode = 0; // 0=Moins cher, 1=Plus cher, 2=Rentabilité 30j, 3=Nom
 
@@ -77,6 +77,15 @@ public class PokeStonksCustomGtsScreen extends Screen {
     private String alertPriceDraft = "";
     private boolean alertUnitMode = true;
     private int alertActiveField = 0;
+
+    // Onglet Vendre
+    private int sellPartySlot = 0; // 0..5
+    private int sellInvSlot = -1; // 0..35
+    private boolean sellModeItem = false;
+    private String sellPriceDraft = "";
+    private String sellQtyDraft = "1";
+    private int sellActiveField = 0; // 0=prix, 1=quantité
+    private int sellInvScroll = 0;
 
     private String selectedUid = null;
     private boolean confirmBuy = false;
@@ -132,8 +141,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
         refreshFromDataStore(false);
         this.renderBackground(context, mouseX, mouseY, delta);
 
-        int winW = Math.min(this.width - 12, 474);
-        int winH = Math.min(this.height - 12, 286);
+        int winW = Math.min(this.width - 14, 720);
+        int winH = Math.min(this.height - 14, 420);
         int wx = (this.width - winW) / 2;
         int wy = (this.height - winH) / 2;
 
@@ -149,12 +158,12 @@ public class PokeStonksCustomGtsScreen extends Screen {
         drawGtsPill(context, bridge, uiCanvas, wx + 6, wy + 6, winW - 12, 20, 5.0f, COLOR_PILL_DARK, theme.accent);
         drawScaledText(context, this.textRenderer, "✦ GTS POKÉSTONKS", wx + 12, wy + 12, 0.78f, theme.accent, true);
 
-        String[] tabNames = {"Marché", "★ Achat-Revente", "Alertes & Bilan", "Mes Ventes"};
+        String[] tabNames = {"Marché", "★ Achat-Revente", "Alertes & Bilan", "Mes Ventes", "+ Vendre"};
         int tx = wx + 104;
         for (int t = 0; t < tabNames.length; t++) {
-            int tw = t == 1 ? 76 : (t == 2 ? 70 : (t == 3 ? 56 : 44));
+            int tw = t == 1 ? 76 : (t == 2 ? 70 : (t == 3 ? 56 : (t == 4 ? 52 : 44)));
             boolean act = activeTab == t;
-            int bCol = act ? (t == 1 ? COLOR_GREEN : theme.accent) : COLOR_PILL_BORDER;
+            int bCol = act ? (t == 1 || t == 4 ? COLOR_GREEN : theme.accent) : COLOR_PILL_BORDER;
             drawGtsPill(context, bridge, uiCanvas, tx, wy + 8, tw, 15, 4.0f,
                     act ? 0xFF1A4272 : COLOR_PILL_BG, bCol);
             int lw = Math.round(this.textRenderer.getWidth(tabNames[t]) * 0.62f);
@@ -183,8 +192,10 @@ public class PokeStonksCustomGtsScreen extends Screen {
             renderMarketOrFlips(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
         } else if (activeTab == 2) {
             renderAlertsAndProfit(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
-        } else {
+        } else if (activeTab == 3) {
             renderMySalesTab(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
+        } else {
+            renderSellTab(context, bridge, uiCanvas, theme, wx, bodyY, winW, bodyH, mouseX, mouseY);
         }
 
         // Pied de page : Solde + info rapide
@@ -230,7 +241,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
 
         // 2. Colonne Centrale : Liste des offres
         int midX = leftX + leftW + 5;
-        int rightW = 136;
+        int rightW = Math.max(152, Math.round(winW * 0.27f));
         int midW = winW - 12 - leftW - rightW - 10;
         drawGtsPill(context, bridge, uiCanvas, midX, bodyY, midW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
 
@@ -309,7 +320,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
         int cx = rightX + 6;
         int cy = bodyY + 6;
         int cw = rightW - 12;
-        int ch = 66;
+        int ch = Math.max(88, Math.round(bodyH * 0.36f));
         drawGtsPill(context, bridge, uiCanvas, cx, cy, cw, ch, 5.0f, 0xEE05101F, theme.pillBorder);
         renderMiniChart(context, cx, cy, cw, ch, stats);
 
@@ -478,6 +489,150 @@ public class PokeStonksCustomGtsScreen extends Screen {
         }
     }
 
+    private void renderSellTab(DrawContext context, HudCanvasBridge bridge, Object uiCanvas, PokeStonksTheme theme,
+                               int wx, int bodyY, int winW, int bodyH, int mouseX, int mouseY) {
+        int leftW = Math.round((winW - 18) * 0.54f);
+        int leftX = wx + 6;
+        int rightX = leftX + leftW + 6;
+        int rightW = winW - 18 - leftW;
+
+        // Colonne Gauche : Sélection Pokémon (6 slots) + Objets de l'inventaire
+        drawGtsPill(context, bridge, uiCanvas, leftX, bodyY, leftW, bodyH, 6.0f, COLOR_PILL_BG, COLOR_PILL_BORDER);
+        drawScaledText(context, this.textRenderer, "1. Choisir un Pokémon de l'équipe :", leftX + 8, bodyY + 6, 0.68f, COLOR_GOLD, true);
+
+        var partyMembers = com.pokeisland.gts.hud.PokeStonksPartyTracker.getSnapshot(false).members();
+        int pSlotW = (leftW - 16 - 10) / 3;
+        int pSlotH = 26;
+        for (int i = 0; i < 6; i++) {
+            int col = i % 3;
+            int row = i / 3;
+            int sx = leftX + 8 + col * (pSlotW + 5);
+            int sy = bodyY + 18 + row * (pSlotH + 4);
+            boolean sel = !sellModeItem && sellPartySlot == i;
+            drawGtsPill(context, bridge, uiCanvas, sx, sy, pSlotW, pSlotH, 4.0f,
+                    sel ? 0xFF1A4272 : COLOR_PILL_DARK, sel ? COLOR_GREEN : COLOR_PILL_BORDER);
+            if (i < partyMembers.size()) {
+                var pm = partyMembers.get(i);
+                if (pm.icon() != null && !pm.icon().isEmpty()) {
+                    context.drawItem(pm.icon(), sx + 2, sy + 5);
+                }
+                drawScaledText(context, this.textRenderer, truncate(this.textRenderer, pm.name(), pSlotW - 22),
+                        sx + 20, sy + 4, 0.60f, pm.shiny() ? COLOR_GOLD : COLOR_WHITE, true);
+                drawScaledText(context, this.textRenderer, "Nv." + pm.level(), sx + 20, sy + 14, 0.56f, COLOR_SUBTEXT, true);
+            } else {
+                drawScaledText(context, this.textRenderer, "Vide", sx + 12, sy + 9, 0.58f, COLOR_MUTED, true);
+            }
+        }
+
+        int invTitleY = bodyY + 80;
+        drawScaledText(context, this.textRenderer, "Ou choisir un Objet de l'inventaire :", leftX + 8, invTitleY, 0.68f, COLOR_GOLD, true);
+        List<Integer> nonEmptySlots = getNonEmptyInvSlots();
+        int iSlotSize = 24;
+        int iGap = 4;
+        int cols = Math.max(4, (leftW - 16) / (iSlotSize + iGap));
+        int invY = invTitleY + 12;
+        int maxInvRows = Math.max(1, (bodyY + bodyH - 8 - invY) / (iSlotSize + iGap));
+        int startIdx = sellInvScroll * cols;
+        for (int idx = 0; idx < maxInvRows * cols; idx++) {
+            int listIdx = startIdx + idx;
+            if (listIdx >= nonEmptySlots.size()) break;
+            int slot = nonEmptySlots.get(listIdx);
+            ItemStack st = this.client.player.getInventory().main.get(slot);
+            int c = idx % cols;
+            int r = idx / cols;
+            int sx = leftX + 8 + c * (iSlotSize + iGap);
+            int sy = invY + r * (iSlotSize + iGap);
+            boolean sel = sellModeItem && sellInvSlot == slot;
+            drawGtsPill(context, bridge, uiCanvas, sx, sy, iSlotSize, iSlotSize, 4.0f,
+                    sel ? 0xFF1A4272 : COLOR_PILL_DARK, sel ? COLOR_GREEN : COLOR_PILL_BORDER);
+            context.drawItem(st, sx + 4, sy + 4);
+            if (st.getCount() > 1) {
+                String cnt = String.valueOf(st.getCount());
+                int cw = Math.round(this.textRenderer.getWidth(cnt) * 0.55f);
+                drawScaledText(context, this.textRenderer, cnt, sx + iSlotSize - 2 - cw, sy + iSlotSize - 7, 0.55f, COLOR_GOLD, true);
+            }
+        }
+
+        // Colonne Droite : Prix, Quantité, Estimation 30j & Mise en vente
+        drawGtsPill(context, bridge, uiCanvas, rightX, bodyY, rightW, bodyH, 6.0f, COLOR_PILL_BG, theme.accent);
+        drawScaledText(context, this.textRenderer, "2. Paramètres de vente", rightX + 8, bodyY + 8, 0.72f, theme.accent, true);
+
+        int px = rightX + 8;
+        int pw = rightW - 16;
+        String selName = "Aucune sélection";
+        PriceStats estStats = PriceStats.EMPTY;
+        int maxQty = 1;
+        if (sellModeItem && sellInvSlot >= 0 && this.client != null && this.client.player != null) {
+            ItemStack st = this.client.player.getInventory().main.get(sellInvSlot);
+            if (!st.isEmpty()) {
+                selName = st.getName().getString() + " (x" + st.getCount() + ")";
+                maxQty = st.getCount();
+                if (repository != null) {
+                    estStats = repository.getStats30Days(NormalizedKey.forItem(Registries.ITEM.getId(st.getItem()).toString()));
+                }
+            }
+        } else if (!sellModeItem && sellPartySlot >= 0 && sellPartySlot < partyMembers.size()) {
+            var pm = partyMembers.get(sellPartySlot);
+            selName = pm.name() + " Nv." + pm.level() + (pm.shiny() ? " ★" : "");
+            if (repository != null) {
+                estStats = repository.getStats30Days(NormalizedKey.forPokemon(pm.name(), pm.shiny(), "default"));
+            }
+        }
+
+        drawGtsPill(context, bridge, uiCanvas, px, bodyY + 22, pw, 22, 4.5f, COLOR_PILL_DARK, COLOR_GOLD);
+        drawScaledText(context, this.textRenderer, truncate(this.textRenderer, selName, pw - 10),
+                px + 5, bodyY + 29, 0.68f, COLOR_WHITE, true);
+
+        // Estimation cours 30j
+        int estY = bodyY + 50;
+        if (estStats != null && estStats.hasData()) {
+            drawScaledText(context, this.textRenderer, "Cours 30j: Moy " + PokeStonksGtsAlertManager.formatMoney(estStats.average30d()) + "/u",
+                    px, estY, 0.62f, COLOR_GREEN, true);
+            drawScaledText(context, this.textRenderer, "Min " + PokeStonksGtsAlertManager.formatMoney(estStats.min30d())
+                    + " · Max " + PokeStonksGtsAlertManager.formatMoney(estStats.max30d()), px, estY + 9, 0.56f, COLOR_SUBTEXT, true);
+        } else {
+            drawScaledText(context, this.textRenderer, "Cours 30j: Aucune vente observée", px, estY, 0.60f, COLOR_MUTED, true);
+        }
+
+        // Champ Prix Total
+        int priceY = bodyY + 74;
+        drawScaledText(context, this.textRenderer, "Prix de vente total ($) :", px, priceY, 0.64f, COLOR_SUBTEXT, true);
+        drawGtsPill(context, bridge, uiCanvas, px, priceY + 10, pw, 17, 4.0f, COLOR_PILL_DARK,
+                sellActiveField == 0 ? theme.accent : COLOR_PILL_BORDER);
+        String spTxt = sellPriceDraft.isEmpty() ? "Ex: 50000" : sellPriceDraft + " $";
+        if (sellActiveField == 0 && (System.currentTimeMillis() / 500L) % 2L == 0L) spTxt += "_";
+        drawScaledText(context, this.textRenderer, spTxt, px + 5, priceY + 15, 0.68f, sellPriceDraft.isEmpty() ? COLOR_MUTED : COLOR_WHITE, true);
+
+        // Champ Quantité (si objet)
+        int qtyY = priceY + 34;
+        if (sellModeItem) {
+            drawScaledText(context, this.textRenderer, "Quantité (max " + maxQty + ") :", px, qtyY, 0.64f, COLOR_SUBTEXT, true);
+            drawGtsPill(context, bridge, uiCanvas, px, qtyY + 10, pw, 17, 4.0f, COLOR_PILL_DARK,
+                    sellActiveField == 1 ? theme.accent : COLOR_PILL_BORDER);
+            String sqTxt = sellQtyDraft;
+            if (sellActiveField == 1 && (System.currentTimeMillis() / 500L) % 2L == 0L) sqTxt += "_";
+            drawScaledText(context, this.textRenderer, sqTxt, px + 5, qtyY + 15, 0.68f, COLOR_WHITE, true);
+        }
+
+        // Bouton Mettre en vente
+        double sellPrice = parseDoubleSafe(sellPriceDraft);
+        boolean canSell = sellPrice > 0 && (!sellModeItem ? sellPartySlot < partyMembers.size() : sellInvSlot >= 0);
+        int sellBtnY = bodyY + bodyH - 24;
+        drawBtn(context, bridge, uiCanvas, px, sellBtnY, pw, 18,
+                sellModeItem ? "✓ Mettre l'objet en vente" : "✓ Mettre le Pokémon en vente",
+                mouseX, mouseY, canSell);
+    }
+
+    private List<Integer> getNonEmptyInvSlots() {
+        List<Integer> out = new ArrayList<>();
+        if (this.client == null || this.client.player == null) return out;
+        var main = this.client.player.getInventory().main;
+        for (int i = 0; i < main.size(); i++) {
+            if (!main.get(i).isEmpty()) out.add(i);
+        }
+        return out;
+    }
+
     private void renderMiniChart(DrawContext context, int chartX, int chartY, int chartW, int chartH, PriceStats stats) {
         if (stats == null || !stats.hasData()) {
             drawScaledText(context, this.textRenderer, "1er relevé enregistré", chartX + 16, chartY + chartH / 2 - 4, 0.62f, COLOR_MUTED, true);
@@ -497,8 +652,17 @@ public class PokeStonksCustomGtsScreen extends Screen {
             minV = Math.max(0.0, maxV - range / 2.0);
         }
 
-        drawScaledText(context, this.textRenderer, "Max " + PokeStonksGtsAlertManager.formatMoney(maxV), chartX + 4, chartY + 2, 0.52f, COLOR_RED_URGENT, true);
-        drawScaledText(context, this.textRenderer, points.size() + " relevés", chartX + 4, chartY + chartH - 8, 0.52f, COLOR_SUBTEXT, true);
+        // Grille horizontale légère (25%, 50%, 75%)
+        for (int g = 1; g <= 3; g++) {
+            int gy = py0 + Math.round(ph * (g / 4.0f));
+            context.fill(px0, gy, px0 + pw, gy + 1, 0x22FFFFFF);
+        }
+
+        drawScaledText(context, this.textRenderer, "Max " + PokeStonksGtsAlertManager.formatMoney(maxV), chartX + 4, chartY + 2, 0.55f, COLOR_RED_URGENT, true);
+        String minLbl = "Min " + PokeStonksGtsAlertManager.formatMoney(minV);
+        int mlw = Math.round(this.textRenderer.getWidth(minLbl) * 0.55f);
+        drawScaledText(context, this.textRenderer, minLbl, chartX + chartW - 4 - mlw, chartY + chartH - 8, 0.55f, COLOR_GREEN, true);
+        drawScaledText(context, this.textRenderer, points.size() + " relevés", chartX + 4, chartY + chartH - 8, 0.55f, COLOR_SUBTEXT, true);
 
         double avgNorm = Math.max(0.0, Math.min(1.0, (stats.average30d() - minV) / range));
         int avgY = py0 + ph - (int) Math.round(avgNorm * ph);
@@ -516,9 +680,22 @@ public class PokeStonksCustomGtsScreen extends Screen {
             py[i] = py0 + ph - (float) (yr * ph);
         }
 
+        // Aire dorée translucide sous la courbe pour la lisibilité
         if (n >= 2) {
+            int baseBottom = py0 + ph;
+            for (int x = px0; x <= px0 + pw; x += 2) {
+                float t = (float) (x - px0) / Math.max(1, pw);
+                float seg = t * (n - 1);
+                int idx0 = Math.min(n - 2, Math.max(0, (int) Math.floor(seg)));
+                float frac = seg - idx0;
+                float interpY = py[idx0] + (py[idx0 + 1] - py[idx0]) * frac;
+                int topY = Math.max(py0, Math.min(baseBottom, Math.round(interpY)));
+                if (topY < baseBottom) {
+                    context.fill(x, topY, Math.min(px0 + pw, x + 2), baseBottom, 0x26FFD11A);
+                }
+            }
             Matrix4f mat = context.getMatrices().peek().getPositionMatrix();
-            VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.2));
+            VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getDebugLineStrip(2.5));
             for (int i = 0; i < n; i++) {
                 vc.vertex(mat, px[i], py[i], 0.0f).color(255, 209, 26, 255);
             }
@@ -536,8 +713,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
-        int winW = Math.min(this.width - 12, 474);
-        int winH = Math.min(this.height - 12, 286);
+        int winW = Math.min(this.width - 14, 720);
+        int winH = Math.min(this.height - 14, 420);
         int wx = (this.width - winW) / 2;
         int wy = (this.height - winH) / 2;
 
@@ -560,7 +737,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
         }
 
         // Onglets
-        int[] tabWidths = {44, 76, 70, 56};
+        int[] tabWidths = {44, 76, 70, 56, 52};
         int tx = wx + 104;
         if (mouseY >= wy + 8 && mouseY < wy + 23) {
             for (int t = 0; t < tabWidths.length; t++) {
@@ -568,6 +745,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
                     activeTab = t;
                     if (t == 3) {
                         sendCmd("gts gui onglet ventes");
+                    } else if (t == 4) {
+                        sendCmd("gts gui onglet vendre");
                     }
                     return true;
                 }
@@ -615,7 +794,7 @@ public class PokeStonksCustomGtsScreen extends Screen {
             searchFocused = false;
 
             int midX = leftX + leftW + 5;
-            int rightW = 136;
+            int rightW = Math.max(152, Math.round(winW * 0.27f));
             int midW = winW - 12 - leftW - rightW - 10;
             List<FullOffer> filtered = getFilteredOffers();
             int rowH = 26;
@@ -742,6 +921,78 @@ public class PokeStonksCustomGtsScreen extends Screen {
                 }
                 ey += 24;
             }
+        } else if (activeTab == 4) {
+            int leftW = Math.round((winW - 18) * 0.54f);
+            int leftX = wx + 6;
+            int rightX = leftX + leftW + 6;
+            int rightW = winW - 18 - leftW;
+
+            int pSlotW = (leftW - 16 - 10) / 3;
+            int pSlotH = 26;
+            for (int i = 0; i < 6; i++) {
+                int col = i % 3;
+                int row = i / 3;
+                int sx = leftX + 8 + col * (pSlotW + 5);
+                int sy = bodyY + 18 + row * (pSlotH + 4);
+                if (mouseX >= sx && mouseX < sx + pSlotW && mouseY >= sy && mouseY < sy + pSlotH) {
+                    sellModeItem = false;
+                    sellPartySlot = i;
+                    sellActiveField = 0;
+                    return true;
+                }
+            }
+
+            List<Integer> nonEmptySlots = getNonEmptyInvSlots();
+            int iSlotSize = 24;
+            int iGap = 4;
+            int cols = Math.max(4, (leftW - 16) / (iSlotSize + iGap));
+            int invY = bodyY + 92;
+            int maxInvRows = Math.max(1, (bodyY + bodyH - 8 - invY) / (iSlotSize + iGap));
+            int startIdx = sellInvScroll * cols;
+            for (int idx = 0; idx < maxInvRows * cols; idx++) {
+                int listIdx = startIdx + idx;
+                if (listIdx >= nonEmptySlots.size()) break;
+                int c = idx % cols;
+                int r = idx / cols;
+                int sx = leftX + 8 + c * (iSlotSize + iGap);
+                int sy = invY + r * (iSlotSize + iGap);
+                if (mouseX >= sx && mouseX < sx + iSlotSize && mouseY >= sy && mouseY < sy + iSlotSize) {
+                    sellModeItem = true;
+                    sellInvSlot = nonEmptySlots.get(listIdx);
+                    sellQtyDraft = String.valueOf(this.client.player.getInventory().main.get(sellInvSlot).getCount());
+                    sellActiveField = 0;
+                    return true;
+                }
+            }
+
+            int px = rightX + 8;
+            int pw = rightW - 16;
+            int priceY = bodyY + 74;
+            if (mouseX >= px && mouseX < px + pw && mouseY >= priceY + 10 && mouseY < priceY + 27) {
+                sellActiveField = 0;
+                return true;
+            }
+            int qtyY = priceY + 34;
+            if (sellModeItem && mouseX >= px && mouseX < px + pw && mouseY >= qtyY + 10 && mouseY < qtyY + 27) {
+                sellActiveField = 1;
+                return true;
+            }
+            int sellBtnY = bodyY + bodyH - 24;
+            if (mouseX >= px && mouseX < px + pw && mouseY >= sellBtnY && mouseY < sellBtnY + 18) {
+                long priceVal = Math.round(parseDoubleSafe(sellPriceDraft));
+                if (priceVal > 0) {
+                    if (sellModeItem && sellInvSlot >= 0) {
+                        int maxQ = this.client.player.getInventory().main.get(sellInvSlot).getCount();
+                        int qty = Math.max(1, Math.min(maxQ, (int) parseDoubleSafe(sellQtyDraft)));
+                        sendCmd("gts gui vendre objet " + sellInvSlot + " " + priceVal + " " + qty);
+                        sellPriceDraft = "";
+                    } else if (!sellModeItem) {
+                        sendCmd("gts gui vendre pokemon " + (sellPartySlot + 1) + " " + priceVal);
+                        sellPriceDraft = "";
+                    }
+                }
+                return true;
+            }
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
@@ -754,6 +1005,8 @@ public class PokeStonksCustomGtsScreen extends Screen {
             listScroll = Math.max(0, listScroll + dir);
         } else if (activeTab == 2) {
             txScroll = Math.max(0, txScroll + dir);
+        } else if (activeTab == 4) {
+            sellInvScroll = Math.max(0, sellInvScroll + dir);
         }
         return true;
     }
@@ -773,6 +1026,16 @@ public class PokeStonksCustomGtsScreen extends Screen {
                 }
                 if (alertActiveField == 1 && alertPriceDraft.length() < 12 && (Character.isDigit(chr) || chr == '.' || chr == ',')) {
                     alertPriceDraft += chr;
+                    return true;
+                }
+            }
+            if (activeTab == 4 && Character.isDigit(chr)) {
+                if (sellActiveField == 0 && sellPriceDraft.length() < 12) {
+                    sellPriceDraft += chr;
+                    return true;
+                }
+                if (sellActiveField == 1 && sellQtyDraft.length() < 3) {
+                    sellQtyDraft = sellQtyDraft.equals("0") ? String.valueOf(chr) : (sellQtyDraft + chr);
                     return true;
                 }
             }
@@ -797,6 +1060,14 @@ public class PokeStonksCustomGtsScreen extends Screen {
                     alertQueryDraft = alertQueryDraft.substring(0, alertQueryDraft.length() - 1);
                 } else if (alertActiveField == 1 && !alertPriceDraft.isEmpty()) {
                     alertPriceDraft = alertPriceDraft.substring(0, alertPriceDraft.length() - 1);
+                }
+                return true;
+            }
+            if (activeTab == 4) {
+                if (sellActiveField == 0 && !sellPriceDraft.isEmpty()) {
+                    sellPriceDraft = sellPriceDraft.substring(0, sellPriceDraft.length() - 1);
+                } else if (sellActiveField == 1 && !sellQtyDraft.isEmpty()) {
+                    sellQtyDraft = sellQtyDraft.substring(0, sellQtyDraft.length() - 1);
                 }
                 return true;
             }
