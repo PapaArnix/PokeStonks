@@ -519,6 +519,12 @@ public final class PokeStonksInGameHud {
                 return;
             }
             if (screen.getClass().getName().equals("com.cobblemon.mod.common.client.gui.pc.PCGUI")) {
+                if (PokeStonksCustomPastureScreen.isPasturePcGui(screen)) {
+                    if (GtsConfig.get().customPastureHud) {
+                        PokeStonksCustomPastureScreen.tryOpenCustomPasture(client, screen);
+                    }
+                    return;
+                }
                 if (GtsConfig.get().customPcHud && PokeStonksPcSortOverlay.tryOpenCustomPc(client, screen)) {
                     return;
                 }

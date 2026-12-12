@@ -183,6 +183,9 @@ public final class PokeStonksPcSortOverlay {
         if (client == null || pcguiScreen == null || pcguiGetPcMethod == null || pcguiGetPartyMethod == null) {
             return false;
         }
+        if (PokeStonksCustomPastureScreen.isPasturePcGui(pcguiScreen)) {
+            return false;
+        }
         try {
             Object pc = pcguiGetPcMethod.invoke(pcguiScreen);
             Object party = pcguiGetPartyMethod.invoke(pcguiScreen);
