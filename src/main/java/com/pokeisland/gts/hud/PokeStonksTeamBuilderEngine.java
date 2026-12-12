@@ -255,7 +255,7 @@ public final class PokeStonksTeamBuilderEngine {
     private static Method getPcM;
     private static Method partyGetM;
     private static Method pcGetBoxesM;
-    private static Method boxGetM;
+    private static Method boxGetSlotsM;
     private static Method pokemonGetSpeciesM;
     private static Method pokemonGetLevelM;
     private static Method pokemonGetShinyM;
@@ -306,14 +306,16 @@ public final class PokeStonksTeamBuilderEngine {
                     if (cm != null) out.add(cm);
                 }
             }
-            if (pcObj != null && pcGetBoxesM != null && boxGetM != null) {
+            if (pcObj != null && pcGetBoxesM != null && boxGetSlotsM != null) {
                 List<?> boxes = (List<?>) pcGetBoxesM.invoke(pcObj);
                 if (boxes != null) {
                     for (int b = 0; b < boxes.size(); b++) {
                         Object box = boxes.get(b);
                         if (box == null) continue;
-                        for (int s = 0; s < 30; s++) {
-                            Object mon = boxGetM.invoke(box, s);
+                        List<?> slots = (List<?>) boxGetSlotsM.invoke(box);
+                        if (slots == null) continue;
+                        for (int s = 0; s < slots.size(); s++) {
+                            Object mon = slots.get(s);
                             CandidateMon cm = convertCobblemon(mon, "Boîte " + (b + 1));
                             if (cm != null) out.add(cm);
                         }
@@ -761,7 +763,7 @@ public final class PokeStonksTeamBuilderEngine {
             Class<?> pcCls = Class.forName("com.cobblemon.mod.common.client.storage.ClientPC");
             pcGetBoxesM = pcCls.getMethod("getBoxes");
             Class<?> boxCls = Class.forName("com.cobblemon.mod.common.client.storage.ClientBox");
-            boxGetM = boxCls.getMethod("get", int.class);
+            boxGetSlotsM = boxCls.getMethod("getSlots");
 
             Class<?> pokeCls = Class.forName("com.cobblemon.mod.common.pokemon.Pokemon");
             pokemonGetSpeciesM = pokeCls.getMethod("getSpecies");

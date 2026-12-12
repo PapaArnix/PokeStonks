@@ -101,7 +101,7 @@ public final class PokeStonksCustomPastureScreen {
     private static Method conflictPktSendM;
 
     private static Method pcGetBoxesM;
-    private static Method boxGetM;
+    private static Method boxGetSlotsM;
     private static Method pokemonItemFromM;
     private static Method pokeGetUuidM;
     private static Method pokeGetLevelM;
@@ -620,12 +620,14 @@ public final class PokeStonksCustomPastureScreen {
     }
 
     private Object getBoxSlotMon(int boxIdx, int slotIdx) {
-        if (pc == null || pcGetBoxesM == null || boxGetM == null) return null;
+        if (pc == null || pcGetBoxesM == null || boxGetSlotsM == null) return null;
         try {
             List<?> boxes = (List<?>) pcGetBoxesM.invoke(pc);
             if (boxes == null || boxIdx < 0 || boxIdx >= boxes.size()) return null;
             Object box = boxes.get(boxIdx);
-            return box != null ? boxGetM.invoke(box, slotIdx) : null;
+            if (box == null) return null;
+            List<?> slots = (List<?>) boxGetSlotsM.invoke(box);
+            return (slots != null && slotIdx >= 0 && slotIdx < slots.size()) ? slots.get(slotIdx) : null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -810,7 +812,7 @@ public final class PokeStonksCustomPastureScreen {
             Class<?> pcCls = Class.forName("com.cobblemon.mod.common.client.storage.ClientPC");
             pcGetBoxesM = pcCls.getMethod("getBoxes");
             Class<?> boxCls = Class.forName("com.cobblemon.mod.common.client.storage.ClientBox");
-            boxGetM = boxCls.getMethod("get", int.class);
+            boxGetSlotsM = boxCls.getMethod("getSlots");
 
             Class<?> pokeCls = Class.forName("com.cobblemon.mod.common.pokemon.Pokemon");
             pokeGetUuidM = pokeCls.getMethod("getUuid");
